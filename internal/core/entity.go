@@ -24,6 +24,71 @@ type Renderable struct {
 	R, G, B, A uint8
 }
 
+// Sprite contains sprite-based rendering information for textured entities.
+type Sprite struct {
+	SpriteSheet string // Name/path of the sprite sheet
+	SpriteX     int    // X position in sprite sheet (in tiles)
+	SpriteY     int    // Y position in sprite sheet (in tiles)
+	Width       int    // Width in pixels
+	Height      int    // Height in pixels
+	// Animation support
+	AnimationFrames   int     // Number of frames in animation (1 = static)
+	AnimationSpeed    float64 // Frames per second
+	CurrentFrame      int     // Current animation frame
+	AnimationTimer    float64 // Timer for animation progression
+	FlipHorizontal    bool    // Flip sprite horizontally
+	FlipVertical      bool    // Flip sprite vertically
+}
+
+// Velocity represents movement speed and direction.
+type Velocity struct {
+	DX    int     // Horizontal movement per turn (-1, 0, 1 typically)
+	DY    int     // Vertical movement per turn (-1, 0, 1 typically)
+	Speed float64 // Movement speed multiplier (1.0 = normal)
+}
+
+// AIType defines different AI behavior patterns.
+type AIType int
+
+const (
+	AITypeNone AIType = iota
+	AITypeWander       // Moves randomly
+	AITypeChase        // Chases target (usually player)
+	AITypeFlee         // Flees from target
+	AITypePatrol       // Patrols between points
+	AITypeStationary   // Stays in place but can act
+)
+
+// AI contains behavior and decision-making data for entities.
+type AI struct {
+	Type           AIType    // The type of AI behavior
+	TargetID       EntityID  // Target entity (for chase/flee behaviors)
+	DetectionRange int       // How far the entity can detect targets
+	PatrolPoints   []Position // Points to patrol between (for patrol AI)
+	PatrolIndex    int        // Current patrol point index
+	AlertLevel     int        // 0=idle, 1=suspicious, 2=alert
+	LastKnownX     int        // Last known position of target
+	LastKnownY     int        // Last known position of target
+}
+
+// Inventory holds items an entity is carrying.
+type Inventory struct {
+	Items      []EntityID // IDs of items in inventory
+	MaxItems   int        // Maximum number of items
+	EquippedWeapon EntityID // Currently equipped weapon
+	EquippedArmor  EntityID // Currently equipped armor
+}
+
+// Item contains data for entities that can be picked up or used.
+type Item struct {
+	Stackable  bool   // Can this item stack?
+	StackCount int    // Current stack count
+	MaxStack   int    // Maximum stack size
+	Value      int    // Gold/currency value
+	UseEffect  string // Effect when used (e.g., "heal", "damage", "buff")
+	EffectPower int   // Power of the effect
+}
+
 // EntityType identifies the kind of entity.
 type EntityType int
 
@@ -31,6 +96,11 @@ const (
 	EntityTypePlayer EntityType = iota
 	EntityTypeEnemy
 	EntityTypeItem
+	EntityTypeNPC        // Non-hostile characters
+	EntityTypeProjectile // Arrows, spells, etc.
+	EntityTypeEffect     // Visual effects, particles
+	EntityTypeTrap       // Hidden or visible traps
+	EntityTypeContainer  // Chests, barrels, etc.
 )
 
 // Entity represents a game object with optional components.
@@ -43,9 +113,16 @@ type Entity struct {
 	Position   *Position
 	Stats      *Stats
 	Renderable *Renderable
+	Sprite     *Sprite
+	Velocity   *Velocity
+	AI         *AI
+	Inventory  *Inventory
+	Item       *Item
 
 	// Flags
 	BlocksMovement bool
+	BlocksSight    bool // Whether this entity blocks line of sight
+	IsHidden       bool // Whether this entity is hidden/invisible
 }
 
 // NewEntity creates a new entity with a unique ID.
@@ -89,6 +166,121 @@ func (e *Entity) WithRenderable(glyph rune, r, g, b, a uint8) *Entity {
 // WithBlocksMovement sets whether this entity blocks movement.
 func (e *Entity) WithBlocksMovement(blocks bool) *Entity {
 	e.BlocksMovement = blocks
+	return e
+}
+
+// WithBlocksSight sets whether this entity blocks line of sight.
+func (e *Entity) WithBlocksSight(blocks bool) *Entity {
+	e.BlocksSight = blocks
+	return e
+}
+
+// WithHidden sets whether this entity is hidden/invisible.
+func (e *Entity) WithHidden(hidden bool) *Entity {
+	e.IsHidden = hidden
+	return e
+}
+
+// WithSprite adds a sprite component to the entity.
+func (e *Entity) WithSprite(sheet string, spriteX, spriteY, width, height int) *Entity {
+	e.Sprite = &Sprite{
+		SpriteSheet:     sheet,
+		SpriteX:         spriteX,
+		SpriteY:         spriteY,
+		Width:           width,
+		Height:          height,
+		AnimationFrames: 1,
+		AnimationSpeed:  0,
+		CurrentFrame:    0,
+		AnimationTimer:  0,
+	}
+	return e
+}
+
+// WithAnimation configures animation for an entity's sprite.
+func (e *Entity) WithAnimation(frames int, speed float64) *Entity {
+	if e.Sprite != nil {
+		e.Sprite.AnimationFrames = frames
+		e.Sprite.AnimationSpeed = speed
+	}
+	return e
+}
+
+// WithSpriteFlip sets horizontal/vertical flip for the sprite.
+func (e *Entity) WithSpriteFlip(horizontal, vertical bool) *Entity {
+	if e.Sprite != nil {
+		e.Sprite.FlipHorizontal = horizontal
+		e.Sprite.FlipVertical = vertical
+	}
+	return e
+}
+
+// WithVelocity adds a velocity component to the entity.
+func (e *Entity) WithVelocity(dx, dy int, speed float64) *Entity {
+	e.Velocity = &Velocity{
+		DX:    dx,
+		DY:    dy,
+		Speed: speed,
+	}
+	return e
+}
+
+// WithAI adds an AI component to the entity.
+func (e *Entity) WithAI(aiType AIType, detectionRange int) *Entity {
+	e.AI = &AI{
+		Type:           aiType,
+		DetectionRange: detectionRange,
+		PatrolPoints:   nil,
+		PatrolIndex:    0,
+		AlertLevel:     0,
+	}
+	return e
+}
+
+// WithPatrolPoints sets patrol points for an entity with patrol AI.
+func (e *Entity) WithPatrolPoints(points []Position) *Entity {
+	if e.AI != nil {
+		e.AI.PatrolPoints = points
+	}
+	return e
+}
+
+// WithTarget sets the target entity for AI behaviors like chase/flee.
+func (e *Entity) WithTarget(targetID EntityID) *Entity {
+	if e.AI != nil {
+		e.AI.TargetID = targetID
+	}
+	return e
+}
+
+// WithInventory adds an inventory component to the entity.
+func (e *Entity) WithInventory(maxItems int) *Entity {
+	e.Inventory = &Inventory{
+		Items:    make([]EntityID, 0),
+		MaxItems: maxItems,
+	}
+	return e
+}
+
+// WithItem adds an item component to the entity.
+func (e *Entity) WithItem(value int, useEffect string, effectPower int) *Entity {
+	e.Item = &Item{
+		Stackable:   false,
+		StackCount:  1,
+		MaxStack:    1,
+		Value:       value,
+		UseEffect:   useEffect,
+		EffectPower: effectPower,
+	}
+	return e
+}
+
+// WithStackable makes an item stackable.
+func (e *Entity) WithStackable(maxStack int) *Entity {
+	if e.Item != nil {
+		e.Item.Stackable = true
+		e.Item.MaxStack = maxStack
+	}
 	return e
 }
 
@@ -196,4 +388,151 @@ func (em *EntityManager) GetEntitiesByType(entityType EntityType) []*Entity {
 // Count returns the total number of entities.
 func (em *EntityManager) Count() int {
 	return len(em.entities)
+}
+
+// GetEntitiesWithAI returns all entities that have an AI component.
+func (em *EntityManager) GetEntitiesWithAI() []*Entity {
+	var result []*Entity
+	for _, e := range em.entities {
+		if e.AI != nil {
+			result = append(result, e)
+		}
+	}
+	return result
+}
+
+// GetEntitiesWithInventory returns all entities that have an inventory.
+func (em *EntityManager) GetEntitiesWithInventory() []*Entity {
+	var result []*Entity
+	for _, e := range em.entities {
+		if e.Inventory != nil {
+			result = append(result, e)
+		}
+	}
+	return result
+}
+
+// GetVisibleEntitiesAt returns all non-hidden entities at the given position.
+func (em *EntityManager) GetVisibleEntitiesAt(x, y int) []*Entity {
+	var result []*Entity
+	for _, e := range em.entities {
+		if e.Position != nil && e.Position.X == x && e.Position.Y == y && !e.IsHidden {
+			result = append(result, e)
+		}
+	}
+	return result
+}
+
+// GetItemsAt returns all item entities at the given position.
+func (em *EntityManager) GetItemsAt(x, y int) []*Entity {
+	var result []*Entity
+	for _, e := range em.entities {
+		if e.Position != nil && e.Position.X == x && e.Position.Y == y && e.Type == EntityTypeItem {
+			result = append(result, e)
+		}
+	}
+	return result
+}
+
+// GetEntitiesInRange returns all entities within a given range of a position.
+func (em *EntityManager) GetEntitiesInRange(x, y, rangeVal int) []*Entity {
+	var result []*Entity
+	for _, e := range em.entities {
+		if e.Position != nil {
+			dx := e.Position.X - x
+			dy := e.Position.Y - y
+			// Using Chebyshev distance (max of abs differences)
+			if abs(dx) <= rangeVal && abs(dy) <= rangeVal {
+				result = append(result, e)
+			}
+		}
+	}
+	return result
+}
+
+// abs returns the absolute value of an integer.
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// AddToInventory adds an item to an entity's inventory.
+func (em *EntityManager) AddToInventory(entityID, itemID EntityID) bool {
+	entity := em.GetEntity(entityID)
+	item := em.GetEntity(itemID)
+	if entity == nil || item == nil || entity.Inventory == nil {
+		return false
+	}
+
+	// Check if inventory is full
+	if len(entity.Inventory.Items) >= entity.Inventory.MaxItems {
+		return false
+	}
+
+	// Check for stacking
+	if item.Item != nil && item.Item.Stackable {
+		for _, existingID := range entity.Inventory.Items {
+			existing := em.GetEntity(existingID)
+			if existing != nil && existing.Name == item.Name && existing.Item != nil {
+				if existing.Item.StackCount+item.Item.StackCount <= existing.Item.MaxStack {
+					existing.Item.StackCount += item.Item.StackCount
+					em.RemoveEntity(itemID)
+					return true
+				}
+			}
+		}
+	}
+
+	entity.Inventory.Items = append(entity.Inventory.Items, itemID)
+	// Remove position from item (it's in inventory now)
+	item.Position = nil
+	return true
+}
+
+// RemoveFromInventory removes an item from an entity's inventory.
+func (em *EntityManager) RemoveFromInventory(entityID, itemID EntityID) bool {
+	entity := em.GetEntity(entityID)
+	if entity == nil || entity.Inventory == nil {
+		return false
+	}
+
+	for i, id := range entity.Inventory.Items {
+		if id == itemID {
+			entity.Inventory.Items = append(entity.Inventory.Items[:i], entity.Inventory.Items[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// DropItem removes an item from inventory and places it at the entity's position.
+func (em *EntityManager) DropItem(entityID, itemID EntityID) bool {
+	entity := em.GetEntity(entityID)
+	item := em.GetEntity(itemID)
+	if entity == nil || item == nil || entity.Position == nil {
+		return false
+	}
+
+	if !em.RemoveFromInventory(entityID, itemID) {
+		return false
+	}
+
+	item.Position = &Position{X: entity.Position.X, Y: entity.Position.Y}
+	return true
+}
+
+// UpdateAnimation advances animation state for all entities with sprites.
+func (em *EntityManager) UpdateAnimation(deltaTime float64) {
+	for _, e := range em.entities {
+		if e.Sprite != nil && e.Sprite.AnimationFrames > 1 && e.Sprite.AnimationSpeed > 0 {
+			e.Sprite.AnimationTimer += deltaTime
+			frameTime := 1.0 / e.Sprite.AnimationSpeed
+			for e.Sprite.AnimationTimer >= frameTime {
+				e.Sprite.AnimationTimer -= frameTime
+				e.Sprite.CurrentFrame = (e.Sprite.CurrentFrame + 1) % e.Sprite.AnimationFrames
+			}
+		}
+	}
 }
