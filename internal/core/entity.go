@@ -153,6 +153,7 @@ type Entity struct {
 	Experience *Experience
 	Inventory  *Inventory
 	Consumable *Consumable
+	AI         *AIComponent
 
 	// Flags
 	BlocksMovement bool
@@ -217,6 +218,22 @@ func (e *Entity) WithInventory(capacity int) *Entity {
 // WithConsumable adds a consumable component to the entity.
 func (e *Entity) WithConsumable(effect ItemEffect) *Entity {
 	e.Consumable = &Consumable{Effect: effect}
+	return e
+}
+
+// WithAI adds an AI component to the entity.
+func (e *Entity) WithAI(ai *AIComponent) *Entity {
+	e.AI = ai
+	return e
+}
+
+// WithDefaultAI adds a default AI component (chase behavior).
+func (e *Entity) WithDefaultAI() *Entity {
+	e.AI = NewAIComponent()
+	if e.Position != nil {
+		e.AI.HomeX = e.Position.X
+		e.AI.HomeY = e.Position.Y
+	}
 	return e
 }
 
