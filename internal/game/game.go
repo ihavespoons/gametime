@@ -1,6 +1,11 @@
 package game
 
 import (
+<<<<<<< HEAD
+=======
+	"image/color"
+	"math/rand"
+>>>>>>> origin/main
 	"time"
 
 	"github.com/ihavespoons/gametime/internal/core"
@@ -50,6 +55,9 @@ func (g *Game) InitGame() {
 
 // InitGameWithSeed sets up a new game with a specific seed for reproducible dungeons.
 func (g *Game) InitGameWithSeed(seed int64) {
+	// Reset entity manager for new game
+	g.Entities = core.NewEntityManager()
+
 	// Generate dungeon
 	cfg := dungeon.DefaultConfig()
 	cfg.Width = g.Width
@@ -75,7 +83,36 @@ func (g *Game) InitGameWithSeed(seed int64) {
 		WithExperience().
 		WithInventory(20)
 
+	// Spawn enemies on the first level
+	g.spawnEnemiesForCurrentLevel(seed)
+
 	g.State.StartGame()
+}
+
+// spawnEnemiesForCurrentLevel spawns enemies on the current dungeon level.
+func (g *Game) spawnEnemiesForCurrentLevel(seed int64) {
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+
+	// Convert dungeon rooms to positions
+	var roomCenters []core.Position
+	for _, room := range level.Rooms {
+		center := room.Center()
+		roomCenters = append(roomCenters, core.Position{X: center.X, Y: center.Y})
+	}
+
+	playerX, playerY := g.Width/2, g.Height/2
+	if g.Player != nil && g.Player.Position != nil {
+		playerX = g.Player.Position.X
+		playerY = g.Player.Position.Y
+	}
+
+	// Create RNG with seed based on level depth
+	rng := rand.New(rand.NewSource(seed + int64(level.Depth*1000)))
+
+	g.Entities.SpawnEnemiesForLevel(roomCenters, level.Depth, playerX, playerY, rng)
 }
 
 // Update handles game logic updates. Called every tick (60 times per second by default).
@@ -273,6 +310,7 @@ func (g *Game) checkStairs() {
 	}
 
 	tile := level.GetTile(g.Player.Position.X, g.Player.Position.Y)
+	previousDepth := level.Depth
 
 	switch tile {
 	case dungeon.TileStairsDown:
@@ -283,6 +321,8 @@ func (g *Game) checkStairs() {
 				g.Player.Position.X = newLevel.StairsUp.X
 				g.Player.Position.Y = newLevel.StairsUp.Y
 			}
+			// Spawn enemies if entering a new level for the first time
+			g.onLevelChange(previousDepth, newLevel.Depth)
 		}
 	case dungeon.TileStairsUp:
 		if g.Dungeon.GoUp() {
@@ -296,11 +336,102 @@ func (g *Game) checkStairs() {
 	}
 }
 
+// onLevelChange handles cleanup and spawning when changing levels.
+func (g *Game) onLevelChange(fromDepth, toDepth int) {
+	// Remove all enemies from the previous level
+	enemies := g.Entities.GetEntitiesByType(core.EntityTypeEnemy)
+	for _, enemy := range enemies {
+		g.Entities.RemoveEntity(enemy.ID)
+	}
+
+	// Spawn enemies for the new level
+	// Use a consistent seed based on level depth for reproducibility
+	seed := time.Now().UnixNano() + int64(toDepth*1000)
+	g.spawnEnemiesForCurrentLevel(seed)
+}
+
 // ProcessTurn advances the turn state and processes enemy actions.
 func (g *Game) ProcessTurn() {
 	g.State.AdvanceTurn() // PlayerInput -> PlayerAction
 	g.State.AdvanceTurn() // PlayerAction -> EnemyAction
+
+	// Process all enemy actions
+	g.processEnemyTurns()
+
 	g.State.AdvanceTurn() // EnemyAction -> PlayerInput (increments turn number)
+}
+
+// processEnemyTurns handles AI actions for all enemies.
+func (g *Game) processEnemyTurns() {
+	if g.Player == nil || !g.Player.IsAlive() {
+		return
+	}
+
+	enemies := g.Entities.GetEntitiesByType(core.EntityTypeEnemy)
+	for _, enemy := range enemies {
+		if enemy == nil || !enemy.IsAlive() || enemy.AI == nil {
+			continue
+		}
+
+		// Decide what action to take
+		action := core.DecideAction(enemy, g.Player, g.canEnemyMoveTo)
+
+		switch action.Type {
+		case core.AIActionMove:
+			g.moveEnemy(enemy, action.TargetX, action.TargetY)
+		case core.AIActionAttack:
+			g.enemyAttack(enemy, action.Target)
+		}
+
+		// Check if player died
+		if !g.Player.IsAlive() {
+			g.State.GameOver()
+			return
+		}
+	}
+}
+
+// canEnemyMoveTo checks if an enemy can move to a position.
+func (g *Game) canEnemyMoveTo(x, y int) bool {
+	// Check bounds
+	if !g.IsInBounds(x, y) {
+		return false
+	}
+
+	// Check dungeon tile walkability
+	if g.Dungeon != nil {
+		level := g.Dungeon.GetCurrentLevel()
+		if level != nil && !level.IsWalkable(x, y) {
+			return false
+		}
+	}
+
+	// Check for blocking entities (including player and other enemies)
+	blocker := g.Entities.GetBlockingEntityAt(x, y)
+	return blocker == nil
+}
+
+// moveEnemy moves an enemy to a new position.
+func (g *Game) moveEnemy(enemy *core.Entity, newX, newY int) {
+	if enemy.Position == nil {
+		return
+	}
+	enemy.Position.X = newX
+	enemy.Position.Y = newY
+}
+
+// enemyAttack handles an enemy attacking the player.
+func (g *Game) enemyAttack(attacker, defender *core.Entity) {
+	if attacker == nil || defender == nil {
+		return
+	}
+
+	result := core.Attack(attacker, defender)
+	g.State.AddMessage(result.Message)
+
+	if result.DefenderDied && defender.ID == g.Player.ID {
+		g.State.GameOver()
+	}
 }
 
 // IsInBounds checks if a position is within the game map.
