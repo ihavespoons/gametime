@@ -157,9 +157,9 @@ func (g *Game) handleMovement(action core.Action) {
 
 // ProcessTurn advances the turn state and processes enemy actions.
 func (g *Game) ProcessTurn() {
-	g.State.AdvanceTurn() // Player action
-	g.State.AdvanceTurn() // Enemy action (placeholder for now)
-	// Back to player input
+	g.State.AdvanceTurn() // PlayerInput -> PlayerAction
+	g.State.AdvanceTurn() // PlayerAction -> EnemyAction
+	g.State.AdvanceTurn() // EnemyAction -> PlayerInput (increments turn number)
 }
 
 // IsInBounds checks if a position is within the game map.
