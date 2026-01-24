@@ -210,3 +210,245 @@ func TestEntityManager_GetEntitiesByType(t *testing.T) {
 	players := em.GetEntitiesByType(EntityTypePlayer)
 	assert.Len(t, players, 1)
 }
+
+// Tests for Experience component
+func TestNewExperience(t *testing.T) {
+	exp := NewExperience()
+	assert.Equal(t, 1, exp.Level)
+	assert.Equal(t, 0, exp.Current)
+	assert.Equal(t, 100, exp.ToNextLvl)
+}
+
+func TestExperience_Add(t *testing.T) {
+	tests := []struct {
+		name           string
+		amount         int
+		expectedLvlUp  bool
+		expectedCurXP  int
+	}{
+		{"add positive xp without level up", 50, false, 50},
+		{"add xp to reach threshold", 100, true, 100},
+		{"add zero xp", 0, false, 0},
+		{"add negative xp", -10, false, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp := NewExperience()
+			leveledUp := exp.Add(tt.amount)
+			assert.Equal(t, tt.expectedLvlUp, leveledUp)
+			assert.Equal(t, tt.expectedCurXP, exp.Current)
+		})
+	}
+}
+
+func TestExperience_LevelUp(t *testing.T) {
+	exp := NewExperience()
+	exp.Current = 120 // Some overflow
+
+	newLevel := exp.LevelUp()
+
+	assert.Equal(t, 2, newLevel)
+	assert.Equal(t, 2, exp.Level)
+	assert.Equal(t, 20, exp.Current) // 120 - 100
+	assert.Equal(t, 150, exp.ToNextLvl) // 100 + 50%
+}
+
+func TestEntity_WithExperience(t *testing.T) {
+	entity := NewEntity(1, EntityTypePlayer, "Test").WithExperience()
+	assert.NotNil(t, entity.Experience)
+	assert.Equal(t, 1, entity.Experience.Level)
+}
+
+func TestEntity_GainExperience(t *testing.T) {
+	t.Run("no experience component", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		leveledUp, level := entity.GainExperience(100)
+		assert.False(t, leveledUp)
+		assert.Equal(t, 0, level)
+	})
+
+	t.Run("gain xp without level up", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithExperience().WithStats(100, 10, 5)
+		leveledUp, level := entity.GainExperience(50)
+		assert.False(t, leveledUp)
+		assert.Equal(t, 1, level)
+		assert.Equal(t, 50, entity.Experience.Current)
+	})
+
+	t.Run("level up increases stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithExperience().WithStats(100, 10, 5)
+		leveledUp, level := entity.GainExperience(100)
+		assert.True(t, leveledUp)
+		assert.Equal(t, 2, level)
+		// Stats should increase on level up
+		assert.Equal(t, 110, entity.Stats.MaxHealth)
+		assert.Equal(t, 110, entity.Stats.Health)
+		assert.Equal(t, 12, entity.Stats.Attack)
+		assert.Equal(t, 6, entity.Stats.Defense)
+	})
+}
+
+// Tests for Inventory component
+func TestNewInventory(t *testing.T) {
+	inv := NewInventory(10)
+	assert.Equal(t, 10, inv.Capacity)
+	assert.Equal(t, 0, inv.Count())
+	assert.False(t, inv.IsFull())
+}
+
+func TestInventory_AddItem(t *testing.T) {
+	inv := NewInventory(2)
+	item1 := NewEntity(1, EntityTypeItem, "Potion 1")
+	item2 := NewEntity(2, EntityTypeItem, "Potion 2")
+	item3 := NewEntity(3, EntityTypeItem, "Potion 3")
+
+	assert.True(t, inv.AddItem(item1))
+	assert.True(t, inv.AddItem(item2))
+	assert.True(t, inv.IsFull())
+	assert.False(t, inv.AddItem(item3))
+}
+
+func TestInventory_GetItem(t *testing.T) {
+	inv := NewInventory(5)
+	item := NewEntity(42, EntityTypeItem, "Sword")
+	inv.AddItem(item)
+
+	found := inv.GetItem(42)
+	assert.NotNil(t, found)
+	assert.Equal(t, "Sword", found.Name)
+
+	notFound := inv.GetItem(99)
+	assert.Nil(t, notFound)
+}
+
+func TestInventory_RemoveItem(t *testing.T) {
+	inv := NewInventory(5)
+	item := NewEntity(42, EntityTypeItem, "Sword")
+	inv.AddItem(item)
+
+	removed := inv.RemoveItem(42)
+	assert.NotNil(t, removed)
+	assert.Equal(t, "Sword", removed.Name)
+	assert.Equal(t, 0, inv.Count())
+
+	removedAgain := inv.RemoveItem(42)
+	assert.Nil(t, removedAgain)
+}
+
+func TestEntity_WithInventory(t *testing.T) {
+	entity := NewEntity(1, EntityTypePlayer, "Test").WithInventory(20)
+	assert.NotNil(t, entity.Inventory)
+	assert.Equal(t, 20, entity.Inventory.Capacity)
+}
+
+func TestEntity_PickupItem(t *testing.T) {
+	t.Run("no inventory", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player")
+		item := NewEntity(2, EntityTypeItem, "Potion")
+		assert.False(t, entity.PickupItem(item))
+	})
+
+	t.Run("successful pickup", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5)
+		item := NewEntity(2, EntityTypeItem, "Potion")
+		assert.True(t, entity.PickupItem(item))
+		assert.Equal(t, 1, entity.Inventory.Count())
+	})
+
+	t.Run("inventory full", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(1)
+		item1 := NewEntity(2, EntityTypeItem, "Potion 1")
+		item2 := NewEntity(3, EntityTypeItem, "Potion 2")
+		entity.PickupItem(item1)
+		assert.False(t, entity.PickupItem(item2))
+	})
+}
+
+func TestEntity_DropItem(t *testing.T) {
+	t.Run("no inventory", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player")
+		assert.Nil(t, entity.DropItem(42))
+	})
+
+	t.Run("item not found", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5)
+		assert.Nil(t, entity.DropItem(42))
+	})
+
+	t.Run("successful drop", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5)
+		item := NewEntity(42, EntityTypeItem, "Sword")
+		entity.PickupItem(item)
+
+		dropped := entity.DropItem(42)
+		assert.NotNil(t, dropped)
+		assert.Equal(t, "Sword", dropped.Name)
+		assert.Equal(t, 0, entity.Inventory.Count())
+	})
+}
+
+// Tests for Consumable component and UseItem
+func TestEntity_WithConsumable(t *testing.T) {
+	effect := ItemEffect{HealAmount: 50, AttackBonus: 5}
+	item := NewEntity(1, EntityTypeItem, "Potion").WithConsumable(effect)
+
+	assert.NotNil(t, item.Consumable)
+	assert.Equal(t, 50, item.Consumable.Effect.HealAmount)
+	assert.Equal(t, 5, item.Consumable.Effect.AttackBonus)
+}
+
+func TestEntity_UseItem(t *testing.T) {
+	t.Run("no inventory", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithStats(100, 10, 5)
+		assert.False(t, entity.UseItem(42))
+	})
+
+	t.Run("item not found", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5).WithStats(100, 10, 5)
+		assert.False(t, entity.UseItem(42))
+	})
+
+	t.Run("item not consumable", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5).WithStats(100, 10, 5)
+		sword := NewEntity(42, EntityTypeItem, "Sword")
+		entity.PickupItem(sword)
+		assert.False(t, entity.UseItem(42))
+		assert.Equal(t, 1, entity.Inventory.Count()) // Item still there
+	})
+
+	t.Run("use healing potion", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5).WithStats(100, 10, 5)
+		entity.TakeDamage(50)
+		assert.Equal(t, 50, entity.Stats.Health)
+
+		potion := NewEntity(42, EntityTypeItem, "Health Potion").
+			WithConsumable(ItemEffect{HealAmount: 30})
+		entity.PickupItem(potion)
+
+		assert.True(t, entity.UseItem(42))
+		assert.Equal(t, 80, entity.Stats.Health)
+		assert.Equal(t, 0, entity.Inventory.Count())
+	})
+
+	t.Run("use buff item", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5).WithStats(100, 10, 5)
+		buff := NewEntity(42, EntityTypeItem, "Strength Potion").
+			WithConsumable(ItemEffect{AttackBonus: 5, DefenseBonus: 2})
+		entity.PickupItem(buff)
+
+		assert.True(t, entity.UseItem(42))
+		assert.Equal(t, 15, entity.Stats.Attack)
+		assert.Equal(t, 7, entity.Stats.Defense)
+	})
+
+	t.Run("use damage item", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5).WithStats(100, 10, 5)
+		poison := NewEntity(42, EntityTypeItem, "Poison").
+			WithConsumable(ItemEffect{DamageAmount: 20})
+		entity.PickupItem(poison)
+
+		assert.True(t, entity.UseItem(42))
+		assert.Equal(t, 80, entity.Stats.Health)
+	})
+}

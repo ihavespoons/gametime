@@ -69,7 +69,9 @@ func (g *Game) InitGameWithSeed(seed int64) {
 		WithPosition(spawnX, spawnY).
 		WithStats(100, 10, 5).
 		WithRenderable('@', 255, 255, 255, 255).
-		WithBlocksMovement(true)
+		WithBlocksMovement(true).
+		WithExperience().
+		WithInventory(20)
 
 	g.State.StartGame()
 }
@@ -121,8 +123,13 @@ func (g *Game) updatePlaying(action core.Action) {
 		return
 	}
 
-	if core.IsMovementAction(action) {
+	switch {
+	case core.IsMovementAction(action):
 		g.handleMovement(action)
+	case action == core.ActionPickup:
+		g.handlePickup()
+	case action == core.ActionWait:
+		g.handleWait()
 	}
 }
 
@@ -173,7 +180,11 @@ func (g *Game) handleMovement(action core.Action) {
 	// Check for blocking entity
 	blocker := g.Entities.GetBlockingEntityAt(newX, newY)
 	if blocker != nil && blocker.ID != g.Player.ID {
-		// Could trigger combat here in the future
+		// Handle combat with enemy
+		if blocker.Type == core.EntityTypeEnemy && blocker.Stats != nil {
+			g.handleCombat(g.Player, blocker)
+			return
+		}
 		g.State.AddMessage("Blocked by " + blocker.Name)
 		return
 	}
@@ -186,6 +197,65 @@ func (g *Game) handleMovement(action core.Action) {
 	g.checkStairs()
 
 	// Advance turn after successful move
+	g.ProcessTurn()
+}
+
+// handleCombat processes combat between attacker and defender
+func (g *Game) handleCombat(attacker, defender *core.Entity) {
+	result := core.Attack(attacker, defender)
+	g.State.AddMessage(result.Message)
+
+	if result.DefenderDied {
+		// Award experience if player killed the enemy
+		if attacker.ID == g.Player.ID {
+			xp := core.ExperienceForKill(defender)
+			leveledUp, newLevel := g.Player.GainExperience(xp)
+			g.State.AddMessage("Gained " + core.Itoa(xp) + " experience!")
+			if leveledUp {
+				g.State.AddMessage("Level up! You are now level " + core.Itoa(newLevel) + "!")
+			}
+		}
+
+		// Remove dead entity
+		g.Entities.RemoveEntity(defender.ID)
+	}
+
+	// Combat takes a turn
+	g.ProcessTurn()
+
+	// Check if player died
+	if !g.Player.IsAlive() {
+		g.State.GameOver()
+	}
+}
+
+// handlePickup attempts to pick up an item at the player's position
+func (g *Game) handlePickup() {
+	if g.Player == nil || g.Player.Position == nil {
+		return
+	}
+
+	// Find items at player's position
+	entitiesAtPos := g.Entities.GetEntitiesAt(g.Player.Position.X, g.Player.Position.Y)
+	for _, entity := range entitiesAtPos {
+		if entity.Type == core.EntityTypeItem && entity.ID != g.Player.ID {
+			if g.Player.PickupItem(entity) {
+				// Remove from world (position no longer matters since it's in inventory)
+				entity.Position = nil
+				g.State.AddMessage("Picked up " + entity.Name)
+				g.ProcessTurn()
+				return
+			}
+			g.State.AddMessage("Inventory is full!")
+			return
+		}
+	}
+	g.State.AddMessage("Nothing to pick up here.")
+}
+
+// handleWait skips the player's turn
+func (g *Game) handleWait() {
+	g.State.AddMessage("You wait...")
 	g.ProcessTurn()
 }
 
