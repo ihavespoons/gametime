@@ -1,48 +1,49 @@
 package game
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/ihavespoons/gametime/pkg/config"
+)
 
 func TestNew(t *testing.T) {
-	g := New(800, 600)
+	g := New()
 
 	if g == nil {
 		t.Fatal("New() returned nil")
 	}
 
-	if g.Width != 800 {
-		t.Errorf("expected Width=800, got %d", g.Width)
+	expectedWidth := config.TilesX()
+	expectedHeight := config.TilesY()
+
+	if g.Width != expectedWidth {
+		t.Errorf("expected Width=%d, got %d", expectedWidth, g.Width)
 	}
 
-	if g.Height != 600 {
-		t.Errorf("expected Height=600, got %d", g.Height)
-	}
-
-	if g.Title != "Gametime" {
-		t.Errorf("expected Title='Gametime', got %q", g.Title)
+	if g.Height != expectedHeight {
+		t.Errorf("expected Height=%d, got %d", expectedHeight, g.Height)
 	}
 }
 
-func TestGame_IsValid(t *testing.T) {
-	tests := []struct {
-		name   string
-		width  int
-		height int
-		want   bool
-	}{
-		{"valid dimensions", 800, 600, true},
-		{"zero width", 0, 600, false},
-		{"zero height", 800, 0, false},
-		{"negative width", -1, 600, false},
-		{"negative height", 800, -1, false},
-		{"both zero", 0, 0, false},
+func TestGame_Update(t *testing.T) {
+	g := New()
+
+	err := g.Update()
+	if err != nil {
+		t.Errorf("Update() returned error: %v", err)
+	}
+}
+
+func TestGame_Layout(t *testing.T) {
+	g := New()
+
+	w, h := g.Layout(1920, 1080)
+
+	if w != config.ScreenWidth {
+		t.Errorf("Layout() width = %d, want %d", w, config.ScreenWidth)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			g := New(tt.width, tt.height)
-			if got := g.IsValid(); got != tt.want {
-				t.Errorf("IsValid() = %v, want %v", got, tt.want)
-			}
-		})
+	if h != config.ScreenHeight {
+		t.Errorf("Layout() height = %d, want %d", h, config.ScreenHeight)
 	}
 }
