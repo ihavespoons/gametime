@@ -1,4 +1,4 @@
-.PHONY: all build run test test-verbose test-coverage clean
+.PHONY: all build run test test-verbose test-coverage test-unit test-integration test-short test-race clean fmt vet lint check
 
 # Default target
 all: test build
@@ -24,6 +24,22 @@ test-coverage:
 	go test ./... -coverprofile=coverage.out
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report generated: coverage.html"
+
+# Run unit tests only (excludes integration tests)
+test-unit:
+	go test ./pkg/... ./internal/...
+
+# Run integration tests only
+test-integration:
+	go test ./test/integration/...
+
+# Run tests with short flag (skip long-running tests)
+test-short:
+	go test ./... -short
+
+# Run tests with race detector
+test-race:
+	go test ./... -race
 
 # Run benchmarks
 bench:
