@@ -144,3 +144,165 @@ func TestGame_ProcessTurn(t *testing.T) {
 	// Should be back to player input
 	assert.Equal(t, core.TurnPlayerInput, g.State.TurnState)
 }
+
+func TestGame_StateTransitions_Title(t *testing.T) {
+	g := New()
+
+	// Initial state is Title
+	assert.Equal(t, core.StateTitle, g.State.CurrentState)
+
+	// Simulate confirm action to start game
+	g.Input.SetTestAction(core.ActionConfirm)
+	g.Update()
+
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+	assert.Equal(t, core.StateTitle, g.State.PreviousState)
+	assert.NotNil(t, g.Player)
+}
+
+func TestGame_StateTransitions_Pause(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	// Should start in playing state
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+
+	// Simulate pause action
+	g.Input.SetTestAction(core.ActionPause)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StatePaused, g.State.CurrentState)
+	assert.Equal(t, core.StatePlaying, g.State.PreviousState)
+
+	// Simulate unpause
+	g.Input.SetTestAction(core.ActionPause)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+	assert.Equal(t, core.StatePaused, g.State.PreviousState)
+}
+
+func TestGame_StateTransitions_PauseWithCancel(t *testing.T) {
+	g := New()
+	g.InitGame()
+	g.State.Pause()
+
+	assert.Equal(t, core.StatePaused, g.State.CurrentState)
+
+	// Cancel should also unpause
+	g.Input.SetTestAction(core.ActionCancel)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+}
+
+func TestGame_StateTransitions_Inventory(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	// Open inventory
+	g.Input.SetTestAction(core.ActionInventory)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StateInventory, g.State.CurrentState)
+	assert.Equal(t, core.StatePlaying, g.State.PreviousState)
+
+	// Close with inventory action
+	g.Input.SetTestAction(core.ActionInventory)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+}
+
+func TestGame_StateTransitions_InventoryWithCancel(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	// Open inventory
+	g.State.ToggleInventory()
+	assert.Equal(t, core.StateInventory, g.State.CurrentState)
+
+	// Cancel should close inventory
+	g.Input.SetTestAction(core.ActionCancel)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
+}
+
+func TestGame_StateTransitions_GameOver(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	// Trigger game over
+	g.State.GameOver()
+
+	assert.Equal(t, core.StateGameOver, g.State.CurrentState)
+	assert.Equal(t, core.StatePlaying, g.State.PreviousState)
+
+	// Confirm should reset game
+	g.Input.SetTestAction(core.ActionConfirm)
+	g.Update()
+
+	assert.Equal(t, core.StateTitle, g.State.CurrentState)
+	assert.Nil(t, g.Player)
+}
+
+func TestGame_StateTransitions_NoInputWhilePaused(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	startX := g.Player.Position.X
+	startY := g.Player.Position.Y
+
+	// Pause the game
+	g.State.Pause()
+
+	// Try to move while paused
+	g.Input.SetTestAction(core.ActionMoveUp)
+	g.Update()
+	g.Input.Update()
+
+	// Position should not change
+	assert.Equal(t, startX, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
+
+func TestGame_StateTransitions_NoInputWhileInventory(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	startX := g.Player.Position.X
+	startY := g.Player.Position.Y
+
+	// Open inventory
+	g.State.ToggleInventory()
+
+	// Try to move while in inventory
+	g.Input.SetTestAction(core.ActionMoveUp)
+	g.Update()
+	g.Input.Update()
+
+	// Position should not change
+	assert.Equal(t, startX, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
+
+func TestGame_StateTransitions_MovementAdvancesTurn(t *testing.T) {
+	g := New()
+	g.InitGame()
+
+	initialTurn := g.State.TurnNumber
+
+	// Move player
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+
+	// Turn should advance
+	assert.Equal(t, initialTurn+1, g.State.TurnNumber)
+}

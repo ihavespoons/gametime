@@ -78,25 +78,63 @@ func FailResult(message string) ActionResult {
 
 // StateManager manages game state transitions and turn-based logic.
 type StateManager struct {
-	CurrentState GameState
-	TurnState    TurnState
-	TurnNumber   int
-	Messages     []string
+	CurrentState  GameState
+	PreviousState GameState
+	TurnState     TurnState
+	TurnNumber    int
+	Messages      []string
+}
+
+// ValidTransition checks if a state transition is allowed.
+func ValidTransition(from, to GameState) bool {
+	// Define allowed transitions
+	switch from {
+	case StateTitle:
+		return to == StatePlaying
+	case StatePlaying:
+		return to == StatePaused || to == StateGameOver || to == StateInventory
+	case StatePaused:
+		return to == StatePlaying || to == StateTitle
+	case StateGameOver:
+		return to == StateTitle
+	case StateInventory:
+		return to == StatePlaying
+	}
+	return false
+}
+
+// CanTransitionTo returns true if transitioning to the target state is valid.
+func (sm *StateManager) CanTransitionTo(target GameState) bool {
+	return ValidTransition(sm.CurrentState, target)
 }
 
 // NewStateManager creates a new state manager.
 func NewStateManager() *StateManager {
 	return &StateManager{
-		CurrentState: StateTitle,
-		TurnState:    TurnPlayerInput,
-		TurnNumber:   0,
-		Messages:     make([]string, 0),
+		CurrentState:  StateTitle,
+		PreviousState: StateTitle,
+		TurnState:     TurnPlayerInput,
+		TurnNumber:    0,
+		Messages:      make([]string, 0),
 	}
 }
 
-// SetState changes the current game state.
+// SetState changes the current game state without validation.
+// For validated transitions, use TransitionTo instead.
 func (sm *StateManager) SetState(state GameState) {
+	sm.PreviousState = sm.CurrentState
 	sm.CurrentState = state
+}
+
+// TransitionTo attempts to change state with validation.
+// Returns true if the transition was successful, false if invalid.
+func (sm *StateManager) TransitionTo(state GameState) bool {
+	if !ValidTransition(sm.CurrentState, state) {
+		return false
+	}
+	sm.PreviousState = sm.CurrentState
+	sm.CurrentState = state
+	return true
 }
 
 // IsPlaying returns true if the game is in playing state.
@@ -106,6 +144,7 @@ func (sm *StateManager) IsPlaying() bool {
 
 // StartGame transitions from title to playing.
 func (sm *StateManager) StartGame() {
+	sm.PreviousState = sm.CurrentState
 	sm.CurrentState = StatePlaying
 	sm.TurnState = TurnPlayerInput
 	sm.TurnNumber = 1
@@ -115,22 +154,47 @@ func (sm *StateManager) StartGame() {
 // Pause toggles between playing and paused states.
 func (sm *StateManager) Pause() {
 	if sm.CurrentState == StatePlaying {
+		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StatePaused
 	} else if sm.CurrentState == StatePaused {
+		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StatePlaying
 	}
 }
 
+// Resume returns from paused state to playing.
+func (sm *StateManager) Resume() {
+	if sm.CurrentState == StatePaused {
+		sm.PreviousState = sm.CurrentState
+		sm.CurrentState = StatePlaying
+	}
+}
+
+// ReturnToTitle transitions to title screen from valid states.
+func (sm *StateManager) ReturnToTitle() bool {
+	if sm.CurrentState == StatePaused || sm.CurrentState == StateGameOver {
+		sm.PreviousState = sm.CurrentState
+		sm.CurrentState = StateTitle
+		sm.TurnState = TurnPlayerInput
+		sm.TurnNumber = 0
+		return true
+	}
+	return false
+}
+
 // GameOver transitions to game over state.
 func (sm *StateManager) GameOver() {
+	sm.PreviousState = sm.CurrentState
 	sm.CurrentState = StateGameOver
 }
 
 // ToggleInventory toggles inventory view.
 func (sm *StateManager) ToggleInventory() {
 	if sm.CurrentState == StatePlaying {
+		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StateInventory
 	} else if sm.CurrentState == StateInventory {
+		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StatePlaying
 	}
 }

@@ -204,3 +204,227 @@ func TestStateManager_MessageLimit(t *testing.T) {
 
 	assert.Len(t, sm.Messages, 100)
 }
+
+func TestValidTransition(t *testing.T) {
+	tests := []struct {
+		name     string
+		from     GameState
+		to       GameState
+		expected bool
+	}{
+		// Valid transitions from Title
+		{"Title to Playing", StateTitle, StatePlaying, true},
+		{"Title to Paused", StateTitle, StatePaused, false},
+		{"Title to GameOver", StateTitle, StateGameOver, false},
+		{"Title to Inventory", StateTitle, StateInventory, false},
+
+		// Valid transitions from Playing
+		{"Playing to Paused", StatePlaying, StatePaused, true},
+		{"Playing to GameOver", StatePlaying, StateGameOver, true},
+		{"Playing to Inventory", StatePlaying, StateInventory, true},
+		{"Playing to Title", StatePlaying, StateTitle, false},
+
+		// Valid transitions from Paused
+		{"Paused to Playing", StatePaused, StatePlaying, true},
+		{"Paused to Title", StatePaused, StateTitle, true},
+		{"Paused to GameOver", StatePaused, StateGameOver, false},
+		{"Paused to Inventory", StatePaused, StateInventory, false},
+
+		// Valid transitions from GameOver
+		{"GameOver to Title", StateGameOver, StateTitle, true},
+		{"GameOver to Playing", StateGameOver, StatePlaying, false},
+		{"GameOver to Paused", StateGameOver, StatePaused, false},
+
+		// Valid transitions from Inventory
+		{"Inventory to Playing", StateInventory, StatePlaying, true},
+		{"Inventory to Paused", StateInventory, StatePaused, false},
+		{"Inventory to Title", StateInventory, StateTitle, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := ValidTransition(tt.from, tt.to)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestStateManager_CanTransitionTo(t *testing.T) {
+	sm := NewStateManager()
+
+	// From Title (initial state)
+	assert.True(t, sm.CanTransitionTo(StatePlaying))
+	assert.False(t, sm.CanTransitionTo(StatePaused))
+	assert.False(t, sm.CanTransitionTo(StateGameOver))
+
+	// After starting game
+	sm.StartGame()
+	assert.True(t, sm.CanTransitionTo(StatePaused))
+	assert.True(t, sm.CanTransitionTo(StateGameOver))
+	assert.True(t, sm.CanTransitionTo(StateInventory))
+	assert.False(t, sm.CanTransitionTo(StateTitle))
+}
+
+func TestStateManager_TransitionTo(t *testing.T) {
+	t.Run("valid transition", func(t *testing.T) {
+		sm := NewStateManager()
+		result := sm.TransitionTo(StatePlaying)
+		assert.True(t, result)
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+		assert.Equal(t, StateTitle, sm.PreviousState)
+	})
+
+	t.Run("invalid transition", func(t *testing.T) {
+		sm := NewStateManager()
+		result := sm.TransitionTo(StatePaused)
+		assert.False(t, result)
+		assert.Equal(t, StateTitle, sm.CurrentState) // State unchanged
+	})
+
+	t.Run("chain of transitions", func(t *testing.T) {
+		sm := NewStateManager()
+
+		// Title -> Playing
+		assert.True(t, sm.TransitionTo(StatePlaying))
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+		assert.Equal(t, StateTitle, sm.PreviousState)
+
+		// Playing -> Paused
+		assert.True(t, sm.TransitionTo(StatePaused))
+		assert.Equal(t, StatePaused, sm.CurrentState)
+		assert.Equal(t, StatePlaying, sm.PreviousState)
+
+		// Paused -> Playing
+		assert.True(t, sm.TransitionTo(StatePlaying))
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+		assert.Equal(t, StatePaused, sm.PreviousState)
+
+		// Playing -> GameOver
+		assert.True(t, sm.TransitionTo(StateGameOver))
+		assert.Equal(t, StateGameOver, sm.CurrentState)
+		assert.Equal(t, StatePlaying, sm.PreviousState)
+
+		// GameOver -> Title
+		assert.True(t, sm.TransitionTo(StateTitle))
+		assert.Equal(t, StateTitle, sm.CurrentState)
+		assert.Equal(t, StateGameOver, sm.PreviousState)
+	})
+}
+
+func TestStateManager_PreviousState(t *testing.T) {
+	sm := NewStateManager()
+
+	// Initial state
+	assert.Equal(t, StateTitle, sm.PreviousState)
+
+	// After StartGame
+	sm.StartGame()
+	assert.Equal(t, StateTitle, sm.PreviousState)
+
+	// After Pause
+	sm.Pause()
+	assert.Equal(t, StatePlaying, sm.PreviousState)
+
+	// After Resume (via Pause toggle)
+	sm.Pause()
+	assert.Equal(t, StatePaused, sm.PreviousState)
+}
+
+func TestStateManager_Resume(t *testing.T) {
+	t.Run("resume from paused", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.StartGame()
+		sm.Pause()
+		assert.Equal(t, StatePaused, sm.CurrentState)
+
+		sm.Resume()
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+		assert.Equal(t, StatePaused, sm.PreviousState)
+	})
+
+	t.Run("resume does nothing if not paused", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.StartGame()
+		sm.Resume() // Should do nothing
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+	})
+}
+
+func TestStateManager_ReturnToTitle(t *testing.T) {
+	t.Run("from paused", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.StartGame()
+		sm.Pause()
+
+		result := sm.ReturnToTitle()
+		assert.True(t, result)
+		assert.Equal(t, StateTitle, sm.CurrentState)
+		assert.Equal(t, StatePaused, sm.PreviousState)
+		assert.Equal(t, 0, sm.TurnNumber)
+	})
+
+	t.Run("from game over", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.StartGame()
+		sm.GameOver()
+
+		result := sm.ReturnToTitle()
+		assert.True(t, result)
+		assert.Equal(t, StateTitle, sm.CurrentState)
+		assert.Equal(t, StateGameOver, sm.PreviousState)
+	})
+
+	t.Run("from playing fails", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.StartGame()
+
+		result := sm.ReturnToTitle()
+		assert.False(t, result)
+		assert.Equal(t, StatePlaying, sm.CurrentState)
+	})
+
+	t.Run("from title fails", func(t *testing.T) {
+		sm := NewStateManager()
+
+		result := sm.ReturnToTitle()
+		assert.False(t, result)
+		assert.Equal(t, StateTitle, sm.CurrentState)
+	})
+}
+
+func TestStateManager_SetState_UpdatesPreviousState(t *testing.T) {
+	sm := NewStateManager()
+
+	sm.SetState(StatePlaying)
+	assert.Equal(t, StateTitle, sm.PreviousState)
+
+	sm.SetState(StatePaused)
+	assert.Equal(t, StatePlaying, sm.PreviousState)
+
+	sm.SetState(StateGameOver)
+	assert.Equal(t, StatePaused, sm.PreviousState)
+}
+
+func TestStateManager_GameOver_TracksPreviousState(t *testing.T) {
+	sm := NewStateManager()
+	sm.StartGame()
+
+	sm.GameOver()
+	assert.Equal(t, StateGameOver, sm.CurrentState)
+	assert.Equal(t, StatePlaying, sm.PreviousState)
+}
+
+func TestStateManager_ToggleInventory_TracksPreviousState(t *testing.T) {
+	sm := NewStateManager()
+	sm.StartGame()
+
+	// Open inventory
+	sm.ToggleInventory()
+	assert.Equal(t, StateInventory, sm.CurrentState)
+	assert.Equal(t, StatePlaying, sm.PreviousState)
+
+	// Close inventory
+	sm.ToggleInventory()
+	assert.Equal(t, StatePlaying, sm.CurrentState)
+	assert.Equal(t, StateInventory, sm.PreviousState)
+}
