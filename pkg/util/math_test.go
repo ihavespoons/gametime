@@ -1,6 +1,10 @@
 package util
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestClamp(t *testing.T) {
 	tests := []struct {
@@ -19,10 +23,8 @@ func TestClamp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Clamp(tt.value, tt.min, tt.max); got != tt.want {
-				t.Errorf("Clamp(%d, %d, %d) = %d, want %d",
-					tt.value, tt.min, tt.max, got, tt.want)
-			}
+			got := Clamp(tt.value, tt.min, tt.max)
+			assert.Equal(t, tt.want, got, "Clamp(%d, %d, %d)", tt.value, tt.min, tt.max)
 		})
 	}
 }
@@ -40,9 +42,8 @@ func TestAbs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Abs(tt.x); got != tt.want {
-				t.Errorf("Abs(%d) = %d, want %d", tt.x, got, tt.want)
-			}
+			got := Abs(tt.x)
+			assert.Equal(t, tt.want, got, "Abs(%d)", tt.x)
 		})
 	}
 }
@@ -62,10 +63,8 @@ func TestManhattanDistance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ManhattanDistance(tt.x1, tt.y1, tt.x2, tt.y2); got != tt.want {
-				t.Errorf("ManhattanDistance(%d, %d, %d, %d) = %d, want %d",
-					tt.x1, tt.y1, tt.x2, tt.y2, got, tt.want)
-			}
+			got := ManhattanDistance(tt.x1, tt.y1, tt.x2, tt.y2)
+			assert.Equal(t, tt.want, got, "ManhattanDistance(%d, %d, %d, %d)", tt.x1, tt.y1, tt.x2, tt.y2)
 		})
 	}
 }
