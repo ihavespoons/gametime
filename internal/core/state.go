@@ -1,0 +1,181 @@
+package core
+
+// GameState represents the current state of the game.
+type GameState int
+
+const (
+	// StateTitle is the title/menu screen.
+	StateTitle GameState = iota
+	// StatePlaying is the main gameplay state.
+	StatePlaying
+	// StatePaused is when the game is paused.
+	StatePaused
+	// StateGameOver is when the player has died.
+	StateGameOver
+	// StateInventory is when viewing inventory.
+	StateInventory
+)
+
+// String returns a human-readable name for the game state.
+func (s GameState) String() string {
+	switch s {
+	case StateTitle:
+		return "Title"
+	case StatePlaying:
+		return "Playing"
+	case StatePaused:
+		return "Paused"
+	case StateGameOver:
+		return "GameOver"
+	case StateInventory:
+		return "Inventory"
+	default:
+		return "Unknown"
+	}
+}
+
+// TurnState tracks turn-based game progress.
+type TurnState int
+
+const (
+	// TurnPlayerInput is waiting for player input.
+	TurnPlayerInput TurnState = iota
+	// TurnPlayerAction is processing player action.
+	TurnPlayerAction
+	// TurnEnemyAction is processing enemy actions.
+	TurnEnemyAction
+)
+
+// String returns a human-readable name for the turn state.
+func (t TurnState) String() string {
+	switch t {
+	case TurnPlayerInput:
+		return "PlayerInput"
+	case TurnPlayerAction:
+		return "PlayerAction"
+	case TurnEnemyAction:
+		return "EnemyAction"
+	default:
+		return "Unknown"
+	}
+}
+
+// ActionResult represents the outcome of an action.
+type ActionResult struct {
+	Success bool
+	Message string
+}
+
+// SuccessResult creates a successful action result.
+func SuccessResult(message string) ActionResult {
+	return ActionResult{Success: true, Message: message}
+}
+
+// FailResult creates a failed action result.
+func FailResult(message string) ActionResult {
+	return ActionResult{Success: false, Message: message}
+}
+
+// StateManager manages game state transitions and turn-based logic.
+type StateManager struct {
+	CurrentState GameState
+	TurnState    TurnState
+	TurnNumber   int
+	Messages     []string
+}
+
+// NewStateManager creates a new state manager.
+func NewStateManager() *StateManager {
+	return &StateManager{
+		CurrentState: StateTitle,
+		TurnState:    TurnPlayerInput,
+		TurnNumber:   0,
+		Messages:     make([]string, 0),
+	}
+}
+
+// SetState changes the current game state.
+func (sm *StateManager) SetState(state GameState) {
+	sm.CurrentState = state
+}
+
+// IsPlaying returns true if the game is in playing state.
+func (sm *StateManager) IsPlaying() bool {
+	return sm.CurrentState == StatePlaying
+}
+
+// StartGame transitions from title to playing.
+func (sm *StateManager) StartGame() {
+	sm.CurrentState = StatePlaying
+	sm.TurnState = TurnPlayerInput
+	sm.TurnNumber = 1
+	sm.Messages = []string{"Welcome to the dungeon!"}
+}
+
+// Pause toggles between playing and paused states.
+func (sm *StateManager) Pause() {
+	if sm.CurrentState == StatePlaying {
+		sm.CurrentState = StatePaused
+	} else if sm.CurrentState == StatePaused {
+		sm.CurrentState = StatePlaying
+	}
+}
+
+// GameOver transitions to game over state.
+func (sm *StateManager) GameOver() {
+	sm.CurrentState = StateGameOver
+}
+
+// ToggleInventory toggles inventory view.
+func (sm *StateManager) ToggleInventory() {
+	if sm.CurrentState == StatePlaying {
+		sm.CurrentState = StateInventory
+	} else if sm.CurrentState == StateInventory {
+		sm.CurrentState = StatePlaying
+	}
+}
+
+// AdvanceTurn moves the turn state forward.
+func (sm *StateManager) AdvanceTurn() {
+	switch sm.TurnState {
+	case TurnPlayerInput:
+		sm.TurnState = TurnPlayerAction
+	case TurnPlayerAction:
+		sm.TurnState = TurnEnemyAction
+	case TurnEnemyAction:
+		sm.TurnState = TurnPlayerInput
+		sm.TurnNumber++
+	}
+}
+
+// ResetToPlayerInput sets turn state to waiting for player input.
+func (sm *StateManager) ResetToPlayerInput() {
+	sm.TurnState = TurnPlayerInput
+}
+
+// WaitingForInput returns true if waiting for player input.
+func (sm *StateManager) WaitingForInput() bool {
+	return sm.TurnState == TurnPlayerInput
+}
+
+// AddMessage adds a message to the message log.
+func (sm *StateManager) AddMessage(message string) {
+	sm.Messages = append(sm.Messages, message)
+	// Keep only the last 100 messages
+	if len(sm.Messages) > 100 {
+		sm.Messages = sm.Messages[len(sm.Messages)-100:]
+	}
+}
+
+// GetRecentMessages returns the most recent messages.
+func (sm *StateManager) GetRecentMessages(count int) []string {
+	if count >= len(sm.Messages) {
+		return sm.Messages
+	}
+	return sm.Messages[len(sm.Messages)-count:]
+}
+
+// ClearMessages clears all messages.
+func (sm *StateManager) ClearMessages() {
+	sm.Messages = make([]string, 0)
+}
