@@ -211,8 +211,7 @@ func TestEntityManager_GetEntitiesByType(t *testing.T) {
 	assert.Len(t, players, 1)
 }
 
-<<<<<<< HEAD
-// Tests for new components
+// Tests for Sprite component
 
 func TestEntity_WithSprite(t *testing.T) {
 	entity := NewEntity(1, EntityTypePlayer, "Test").WithSprite("player.png", 0, 0, 32, 32)
@@ -283,14 +282,6 @@ func TestEntity_WithTarget(t *testing.T) {
 		WithTarget(EntityID(42))
 
 	assert.Equal(t, EntityID(42), entity.AI.TargetID)
-}
-
-func TestEntity_WithInventory(t *testing.T) {
-	entity := NewEntity(1, EntityTypePlayer, "Hero").WithInventory(10)
-
-	assert.NotNil(t, entity.Inventory)
-	assert.Equal(t, 10, entity.Inventory.MaxItems)
-	assert.Empty(t, entity.Inventory.Items)
 }
 
 func TestEntity_WithItem(t *testing.T) {
@@ -382,7 +373,7 @@ func TestEntityManager_AddToInventory(t *testing.T) {
 
 	success := em.AddToInventory(player.ID, item.ID)
 	assert.True(t, success)
-	assert.Contains(t, player.Inventory.Items, item.ID)
+	assert.Equal(t, 1, player.Inventory.Count())
 	assert.Nil(t, item.Position) // Position removed
 }
 
@@ -395,7 +386,7 @@ func TestEntityManager_AddToInventory_FullInventory(t *testing.T) {
 	em.AddToInventory(player.ID, item1.ID)
 	success := em.AddToInventory(player.ID, item2.ID)
 	assert.False(t, success)
-	assert.Len(t, player.Inventory.Items, 1)
+	assert.Equal(t, 1, player.Inventory.Count())
 }
 
 func TestEntityManager_AddToInventory_Stacking(t *testing.T) {
@@ -409,7 +400,7 @@ func TestEntityManager_AddToInventory_Stacking(t *testing.T) {
 	em.AddToInventory(player.ID, gold1.ID)
 	em.AddToInventory(player.ID, gold2.ID)
 
-	assert.Len(t, player.Inventory.Items, 1) // Stacked
+	assert.Equal(t, 1, player.Inventory.Count()) // Stacked
 	assert.Equal(t, 15, gold1.Item.StackCount)
 }
 
@@ -422,7 +413,7 @@ func TestEntityManager_RemoveFromInventory(t *testing.T) {
 	success := em.RemoveFromInventory(player.ID, item.ID)
 
 	assert.True(t, success)
-	assert.Empty(t, player.Inventory.Items)
+	assert.Equal(t, 0, player.Inventory.Count())
 }
 
 func TestEntityManager_DropItem(t *testing.T) {
@@ -434,7 +425,7 @@ func TestEntityManager_DropItem(t *testing.T) {
 	success := em.DropItem(player.ID, item.ID)
 
 	assert.True(t, success)
-	assert.Empty(t, player.Inventory.Items)
+	assert.Equal(t, 0, player.Inventory.Count())
 	assert.NotNil(t, item.Position)
 	assert.Equal(t, 5, item.Position.X)
 	assert.Equal(t, 5, item.Position.Y)
@@ -481,45 +472,16 @@ func TestAITypes(t *testing.T) {
 		{AITypeFlee, "Flee"},
 		{AITypePatrol, "Patrol"},
 		{AITypeStationary, "Stationary"},
-=======
-// Tests for Experience component
-func TestNewExperience(t *testing.T) {
-	exp := NewExperience()
-	assert.Equal(t, 1, exp.Level)
-	assert.Equal(t, 0, exp.Current)
-	assert.Equal(t, 100, exp.ToNextLvl)
-}
-
-func TestExperience_Add(t *testing.T) {
-	tests := []struct {
-		name           string
-		amount         int
-		expectedLvlUp  bool
-		expectedCurXP  int
-	}{
-		{"add positive xp without level up", 50, false, 50},
-		{"add xp to reach threshold", 100, true, 100},
-		{"add zero xp", 0, false, 0},
-		{"add negative xp", -10, false, 0},
->>>>>>> origin/main
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-<<<<<<< HEAD
 			entity := NewEntity(1, EntityTypeEnemy, "Test").WithAI(tt.aiType, 5)
 			assert.Equal(t, tt.aiType, entity.AI.Type)
-=======
-			exp := NewExperience()
-			leveledUp := exp.Add(tt.amount)
-			assert.Equal(t, tt.expectedLvlUp, leveledUp)
-			assert.Equal(t, tt.expectedCurXP, exp.Current)
->>>>>>> origin/main
 		})
 	}
 }
 
-<<<<<<< HEAD
 func TestEntityBuilderChaining(t *testing.T) {
 	// Test comprehensive builder chain
 	entity := NewEntity(1, EntityTypeEnemy, "Boss").
@@ -542,7 +504,39 @@ func TestEntityBuilderChaining(t *testing.T) {
 	assert.True(t, entity.BlocksMovement)
 	assert.False(t, entity.BlocksSight)
 	assert.Equal(t, 8, entity.Sprite.AnimationFrames)
-=======
+}
+
+// Tests for Experience component
+func TestNewExperience(t *testing.T) {
+	exp := NewExperience()
+	assert.Equal(t, 1, exp.Level)
+	assert.Equal(t, 0, exp.Current)
+	assert.Equal(t, 100, exp.ToNextLvl)
+}
+
+func TestExperience_Add(t *testing.T) {
+	tests := []struct {
+		name          string
+		amount        int
+		expectedLvlUp bool
+		expectedCurXP int
+	}{
+		{"add positive xp without level up", 50, false, 50},
+		{"add xp to reach threshold", 100, true, 100},
+		{"add zero xp", 0, false, 0},
+		{"add negative xp", -10, false, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp := NewExperience()
+			leveledUp := exp.Add(tt.amount)
+			assert.Equal(t, tt.expectedLvlUp, leveledUp)
+			assert.Equal(t, tt.expectedCurXP, exp.Current)
+		})
+	}
+}
+
 func TestExperience_LevelUp(t *testing.T) {
 	exp := NewExperience()
 	exp.Current = 120 // Some overflow
@@ -551,7 +545,7 @@ func TestExperience_LevelUp(t *testing.T) {
 
 	assert.Equal(t, 2, newLevel)
 	assert.Equal(t, 2, exp.Level)
-	assert.Equal(t, 20, exp.Current) // 120 - 100
+	assert.Equal(t, 20, exp.Current)  // 120 - 100
 	assert.Equal(t, 150, exp.ToNextLvl) // 100 + 50%
 }
 
@@ -752,5 +746,4 @@ func TestEntity_UseItem(t *testing.T) {
 		assert.True(t, entity.UseItem(42))
 		assert.Equal(t, 80, entity.Stats.Health)
 	})
->>>>>>> origin/main
 }

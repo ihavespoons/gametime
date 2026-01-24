@@ -178,14 +178,6 @@ type AI struct {
 	LastKnownY     int        // Last known position of target
 }
 
-// Inventory holds items an entity is carrying.
-type Inventory struct {
-	Items      []EntityID // IDs of items in inventory
-	MaxItems   int        // Maximum number of items
-	EquippedWeapon EntityID // Currently equipped weapon
-	EquippedArmor  EntityID // Currently equipped armor
-}
-
 // Item contains data for entities that can be picked up or used.
 type Item struct {
 	Stackable  bool   // Can this item stack?
@@ -220,17 +212,13 @@ type Entity struct {
 	Position   *Position
 	Stats      *Stats
 	Renderable *Renderable
-<<<<<<< HEAD
 	Sprite     *Sprite
 	Velocity   *Velocity
 	AI         *AI
 	Inventory  *Inventory
 	Item       *Item
-=======
 	Experience *Experience
-	Inventory  *Inventory
 	Consumable *Consumable
->>>>>>> origin/main
 
 	// Flags
 	BlocksMovement bool
@@ -282,7 +270,6 @@ func (e *Entity) WithBlocksMovement(blocks bool) *Entity {
 	return e
 }
 
-<<<<<<< HEAD
 // WithBlocksSight sets whether this entity blocks line of sight.
 func (e *Entity) WithBlocksSight(blocks bool) *Entity {
 	e.BlocksSight = blocks
@@ -364,21 +351,18 @@ func (e *Entity) WithTarget(targetID EntityID) *Entity {
 	if e.AI != nil {
 		e.AI.TargetID = targetID
 	}
-=======
+	return e
+}
+
 // WithExperience adds an experience component to the entity.
 func (e *Entity) WithExperience() *Entity {
 	e.Experience = NewExperience()
->>>>>>> origin/main
 	return e
 }
 
 // WithInventory adds an inventory component to the entity.
-<<<<<<< HEAD
-func (e *Entity) WithInventory(maxItems int) *Entity {
-	e.Inventory = &Inventory{
-		Items:    make([]EntityID, 0),
-		MaxItems: maxItems,
-	}
+func (e *Entity) WithInventory(capacity int) *Entity {
+	e.Inventory = NewInventory(capacity)
 	return e
 }
 
@@ -401,10 +385,6 @@ func (e *Entity) WithStackable(maxStack int) *Entity {
 		e.Item.Stackable = true
 		e.Item.MaxStack = maxStack
 	}
-	return e
-=======
-func (e *Entity) WithInventory(capacity int) *Entity {
-	e.Inventory = NewInventory(capacity)
 	return e
 }
 
@@ -479,7 +459,6 @@ func (e *Entity) DropItem(itemID EntityID) *Entity {
 		return nil
 	}
 	return e.Inventory.RemoveItem(itemID)
->>>>>>> origin/main
 }
 
 // IsAlive returns true if the entity has stats and health > 0.
@@ -665,14 +644,13 @@ func (em *EntityManager) AddToInventory(entityID, itemID EntityID) bool {
 	}
 
 	// Check if inventory is full
-	if len(entity.Inventory.Items) >= entity.Inventory.MaxItems {
+	if entity.Inventory.IsFull() {
 		return false
 	}
 
 	// Check for stacking
 	if item.Item != nil && item.Item.Stackable {
-		for _, existingID := range entity.Inventory.Items {
-			existing := em.GetEntity(existingID)
+		for _, existing := range entity.Inventory.Items {
 			if existing != nil && existing.Name == item.Name && existing.Item != nil {
 				if existing.Item.StackCount+item.Item.StackCount <= existing.Item.MaxStack {
 					existing.Item.StackCount += item.Item.StackCount
@@ -683,10 +661,12 @@ func (em *EntityManager) AddToInventory(entityID, itemID EntityID) bool {
 		}
 	}
 
-	entity.Inventory.Items = append(entity.Inventory.Items, itemID)
-	// Remove position from item (it's in inventory now)
-	item.Position = nil
-	return true
+	if entity.Inventory.AddItem(item) {
+		// Remove position from item (it's in inventory now)
+		item.Position = nil
+		return true
+	}
+	return false
 }
 
 // RemoveFromInventory removes an item from an entity's inventory.
@@ -696,24 +676,18 @@ func (em *EntityManager) RemoveFromInventory(entityID, itemID EntityID) bool {
 		return false
 	}
 
-	for i, id := range entity.Inventory.Items {
-		if id == itemID {
-			entity.Inventory.Items = append(entity.Inventory.Items[:i], entity.Inventory.Items[i+1:]...)
-			return true
-		}
-	}
-	return false
+	return entity.Inventory.RemoveItem(itemID) != nil
 }
 
 // DropItem removes an item from inventory and places it at the entity's position.
 func (em *EntityManager) DropItem(entityID, itemID EntityID) bool {
 	entity := em.GetEntity(entityID)
-	item := em.GetEntity(itemID)
-	if entity == nil || item == nil || entity.Position == nil {
+	if entity == nil || entity.Position == nil || entity.Inventory == nil {
 		return false
 	}
 
-	if !em.RemoveFromInventory(entityID, itemID) {
+	item := entity.Inventory.RemoveItem(itemID)
+	if item == nil {
 		return false
 	}
 

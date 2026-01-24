@@ -1,7 +1,6 @@
 package game
 
 import (
-	"image/color"
 	"time"
 
 	"github.com/ihavespoons/gametime/internal/core"
@@ -22,6 +21,7 @@ type Game struct {
 	Entities *core.EntityManager
 	State    *core.StateManager
 	Input    *InputHandler
+	Renderer *Renderer
 
 	// Dungeon
 	Dungeon *dungeon.Dungeon
@@ -38,6 +38,7 @@ func New() *Game {
 		Entities: core.NewEntityManager(),
 		State:    core.NewStateManager(),
 		Input:    NewInputHandler(),
+		Renderer: NewRenderer(),
 	}
 	return g
 }
@@ -69,6 +70,7 @@ func (g *Game) InitGameWithSeed(seed int64) {
 		WithPosition(spawnX, spawnY).
 		WithStats(100, 10, 5).
 		WithRenderable('@', 255, 255, 255, 255).
+		WithSprite("player", 0, 0, config.TileSize, config.TileSize).
 		WithBlocksMovement(true).
 		WithExperience().
 		WithInventory(20)
@@ -329,23 +331,7 @@ func (g *Game) GetCurrentDepth() int {
 
 // Draw renders the game screen. Called every frame.
 func (g *Game) Draw(screen *ebiten.Image) {
-	// Background color based on state
-	var bgColor color.RGBA
-	switch g.State.CurrentState {
-	case core.StateTitle:
-		bgColor = color.RGBA{R: 30, G: 30, B: 50, A: 255}
-	case core.StatePlaying:
-		bgColor = color.RGBA{R: 20, G: 20, B: 30, A: 255}
-	case core.StatePaused:
-		bgColor = color.RGBA{R: 40, G: 40, B: 60, A: 255}
-	case core.StateGameOver:
-		bgColor = color.RGBA{R: 50, G: 20, B: 20, A: 255}
-	case core.StateInventory:
-		bgColor = color.RGBA{R: 30, G: 40, B: 30, A: 255}
-	default:
-		bgColor = color.RGBA{R: 20, G: 20, B: 30, A: 255}
-	}
-	screen.Fill(bgColor)
+	g.Renderer.Draw(screen, g)
 }
 
 // Layout returns the game's logical screen dimensions.
