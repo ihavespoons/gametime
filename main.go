@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+<<<<<<< HEAD
 
 	"gametime/internal/game"
 	"gametime/pkg/config"
@@ -19,4 +20,11 @@ func main() {
 	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)
 	}
+=======
+)
+
+func main() {
+	log.Println("Gametime - 2D Roguelike Game")
+	log.Println("Use 'go run .' to start the game")
+>>>>>>> origin/main
 }
