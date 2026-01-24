@@ -2,8 +2,10 @@ package game
 
 import (
 	"image/color"
+	"time"
 
 	"github.com/ihavespoons/gametime/internal/core"
+	"github.com/ihavespoons/gametime/internal/dungeon"
 	"github.com/ihavespoons/gametime/pkg/config"
 	"github.com/ihavespoons/gametime/pkg/util"
 
@@ -20,6 +22,9 @@ type Game struct {
 	Entities *core.EntityManager
 	State    *core.StateManager
 	Input    *InputHandler
+
+	// Dungeon
+	Dungeon *dungeon.Dungeon
 
 	// Player reference for quick access
 	Player *core.Entity
@@ -39,12 +44,29 @@ func New() *Game {
 
 // InitGame sets up a new game with player and initial state.
 func (g *Game) InitGame() {
-	// Create player in the center of the map
-	centerX := g.Width / 2
-	centerY := g.Height / 2
+	g.InitGameWithSeed(time.Now().UnixNano())
+}
+
+// InitGameWithSeed sets up a new game with a specific seed for reproducible dungeons.
+func (g *Game) InitGameWithSeed(seed int64) {
+	// Generate dungeon
+	cfg := dungeon.DefaultConfig()
+	cfg.Width = g.Width
+	cfg.Height = g.Height
+	generator := dungeon.NewBSPGenerator(cfg, seed)
+	g.Dungeon = generator.GenerateDungeon()
+
+	// Get spawn point from first level
+	level := g.Dungeon.GetCurrentLevel()
+	spawn := level.GetSpawnPoint()
+
+	spawnX, spawnY := g.Width/2, g.Height/2
+	if spawn != nil {
+		spawnX, spawnY = spawn.X, spawn.Y
+	}
 
 	g.Player = g.Entities.CreateEntity(core.EntityTypePlayer, "Player").
-		WithPosition(centerX, centerY).
+		WithPosition(spawnX, spawnY).
 		WithStats(100, 10, 5).
 		WithRenderable('@', 255, 255, 255, 255).
 		WithBlocksMovement(true)
@@ -116,6 +138,7 @@ func (g *Game) updateGameOver(action core.Action) {
 		g.Entities = core.NewEntityManager()
 		g.State = core.NewStateManager()
 		g.Player = nil
+		g.Dungeon = nil
 	}
 }
 
@@ -139,6 +162,14 @@ func (g *Game) handleMovement(action core.Action) {
 		return
 	}
 
+	// Check dungeon tile walkability
+	if g.Dungeon != nil {
+		level := g.Dungeon.GetCurrentLevel()
+		if level != nil && !level.IsWalkable(newX, newY) {
+			return
+		}
+	}
+
 	// Check for blocking entity
 	blocker := g.Entities.GetBlockingEntityAt(newX, newY)
 	if blocker != nil && blocker.ID != g.Player.ID {
@@ -151,8 +182,46 @@ func (g *Game) handleMovement(action core.Action) {
 	g.Player.Position.X = newX
 	g.Player.Position.Y = newY
 
+	// Check for stairs interaction
+	g.checkStairs()
+
 	// Advance turn after successful move
 	g.ProcessTurn()
+}
+
+// checkStairs checks if the player is on stairs and handles level transitions
+func (g *Game) checkStairs() {
+	if g.Dungeon == nil || g.Player == nil || g.Player.Position == nil {
+		return
+	}
+
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+
+	tile := level.GetTile(g.Player.Position.X, g.Player.Position.Y)
+
+	switch tile {
+	case dungeon.TileStairsDown:
+		if g.Dungeon.GoDown() {
+			g.State.AddMessage("You descend deeper into the dungeon...")
+			newLevel := g.Dungeon.GetCurrentLevel()
+			if newLevel != nil && newLevel.StairsUp != nil {
+				g.Player.Position.X = newLevel.StairsUp.X
+				g.Player.Position.Y = newLevel.StairsUp.Y
+			}
+		}
+	case dungeon.TileStairsUp:
+		if g.Dungeon.GoUp() {
+			g.State.AddMessage("You ascend to the level above...")
+			newLevel := g.Dungeon.GetCurrentLevel()
+			if newLevel != nil && newLevel.StairsDown != nil {
+				g.Player.Position.X = newLevel.StairsDown.X
+				g.Player.Position.Y = newLevel.StairsDown.Y
+			}
+		}
+	}
 }
 
 // ProcessTurn advances the turn state and processes enemy actions.
@@ -170,6 +239,22 @@ func (g *Game) IsInBounds(x, y int) bool {
 // GetDistance returns the Manhattan distance between two positions.
 func (g *Game) GetDistance(x1, y1, x2, y2 int) int {
 	return util.ManhattanDistance(x1, y1, x2, y2)
+}
+
+// GetCurrentLevel returns the current dungeon level, or nil if no dungeon exists.
+func (g *Game) GetCurrentLevel() *dungeon.Level {
+	if g.Dungeon == nil {
+		return nil
+	}
+	return g.Dungeon.GetCurrentLevel()
+}
+
+// GetCurrentDepth returns the current dungeon depth (0-indexed).
+func (g *Game) GetCurrentDepth() int {
+	if g.Dungeon == nil {
+		return 0
+	}
+	return g.Dungeon.CurrentLevel
 }
 
 // Draw renders the game screen. Called every frame.
