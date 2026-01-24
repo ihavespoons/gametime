@@ -13,6 +13,10 @@ const (
 	ActionCancel
 	ActionPause
 	ActionInventory
+	ActionPickup
+	ActionUseItem
+	ActionDropItem
+	ActionWait
 )
 
 // Direction represents a cardinal direction.
