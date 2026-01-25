@@ -11,6 +11,10 @@ import (
 	"github.com/ihavespoons/gametime/pkg/config"
 )
 
+// FogOpacity defines the opacity level for explored but not visible tiles.
+// A value of 0.4 means tiles are rendered at 40% brightness.
+const FogOpacity = 0.4
+
 // Renderer handles drawing the game world to the screen.
 type Renderer struct {
 	tileSize int
@@ -26,14 +30,6 @@ type Renderer struct {
 	doorTile       *ebiten.Image
 	stairsUpTile   *ebiten.Image
 	stairsDownTile *ebiten.Image
-
-	// Fog of war tile images (explored but not visible)
-	wallTileFog       *ebiten.Image
-	floorTileFog      *ebiten.Image
-	corridorTileFog   *ebiten.Image
-	doorTileFog       *ebiten.Image
-	stairsUpTileFog   *ebiten.Image
-	stairsDownTileFog *ebiten.Image
 
 	// Unexplored tile (completely dark)
 	unexploredTile *ebiten.Image
@@ -51,21 +47,13 @@ func NewRenderer() *Renderer {
 
 // initTileImages creates simple colored tile images for dungeon rendering.
 func (r *Renderer) initTileImages() {
-	// Visible tiles (full brightness)
+	// Tile images at full brightness (fog of war uses reduced opacity via ColorScale)
 	r.wallTile = r.createSolidTile(color.RGBA{R: 60, G: 60, B: 80, A: 255})
 	r.floorTile = r.createSolidTile(color.RGBA{R: 40, G: 40, B: 50, A: 255})
 	r.corridorTile = r.createSolidTile(color.RGBA{R: 35, G: 35, B: 45, A: 255})
 	r.doorTile = r.createSolidTile(color.RGBA{R: 100, G: 70, B: 40, A: 255})
 	r.stairsUpTile = r.createSolidTile(color.RGBA{R: 80, G: 120, B: 80, A: 255})
 	r.stairsDownTile = r.createSolidTile(color.RGBA{R: 120, G: 80, B: 80, A: 255})
-
-	// Fog of war tiles (explored but not currently visible - darker)
-	r.wallTileFog = r.createSolidTile(color.RGBA{R: 25, G: 25, B: 35, A: 255})
-	r.floorTileFog = r.createSolidTile(color.RGBA{R: 18, G: 18, B: 25, A: 255})
-	r.corridorTileFog = r.createSolidTile(color.RGBA{R: 15, G: 15, B: 22, A: 255})
-	r.doorTileFog = r.createSolidTile(color.RGBA{R: 45, G: 30, B: 18, A: 255})
-	r.stairsUpTileFog = r.createSolidTile(color.RGBA{R: 35, G: 55, B: 35, A: 255})
-	r.stairsDownTileFog = r.createSolidTile(color.RGBA{R: 55, G: 35, B: 35, A: 255})
 
 	// Unexplored tile (completely dark/black)
 	r.unexploredTile = r.createSolidTile(color.RGBA{R: 5, G: 5, B: 8, A: 255})
@@ -115,6 +103,9 @@ func (r *Renderer) getBackgroundColor(state core.GameState) color.RGBA {
 }
 
 // DrawDungeon renders the dungeon tiles with fog of war.
+// Visible tiles are rendered at full brightness.
+// Explored but not visible tiles are rendered with reduced opacity (FogOpacity).
+// Unexplored tiles are rendered as completely dark.
 func (r *Renderer) DrawDungeon(screen *ebiten.Image, g *Game) {
 	level := g.GetCurrentLevel()
 	if level == nil {
@@ -124,23 +115,33 @@ func (r *Renderer) DrawDungeon(screen *ebiten.Image, g *Game) {
 	for y := 0; y < level.Height; y++ {
 		for x := 0; x < level.Width; x++ {
 			var tileImg *ebiten.Image
+			var applyFog bool
 
 			if level.IsVisible(x, y) {
 				// Tile is currently visible - render at full brightness
 				tile := level.GetTile(x, y)
 				tileImg = r.getTileImage(tile)
+				applyFog = false
 			} else if level.IsExplored(x, y) {
-				// Tile was explored but is not currently visible - render in fog
+				// Tile was explored but is not currently visible - render with reduced opacity
 				tile := level.GetTile(x, y)
-				tileImg = r.getTileImageFog(tile)
+				tileImg = r.getTileImage(tile)
+				applyFog = true
 			} else {
 				// Tile has never been seen - render as unexplored
 				tileImg = r.unexploredTile
+				applyFog = false
 			}
 
 			if tileImg != nil {
 				op := &ebiten.DrawImageOptions{}
 				op.GeoM.Translate(float64(x*r.tileSize), float64(y*r.tileSize))
+
+				// Apply fog of war by reducing color brightness using ColorScale
+				if applyFog {
+					op.ColorScale.Scale(float32(FogOpacity), float32(FogOpacity), float32(FogOpacity), 1.0)
+				}
+
 				screen.DrawImage(tileImg, op)
 			}
 		}
@@ -164,26 +165,6 @@ func (r *Renderer) getTileImage(tile dungeon.TileType) *ebiten.Image {
 		return r.stairsDownTile
 	default:
 		return nil
-	}
-}
-
-// getTileImageFog returns the fog of war version of a tile image.
-func (r *Renderer) getTileImageFog(tile dungeon.TileType) *ebiten.Image {
-	switch tile {
-	case dungeon.TileWall:
-		return r.wallTileFog
-	case dungeon.TileFloor:
-		return r.floorTileFog
-	case dungeon.TileCorridor:
-		return r.corridorTileFog
-	case dungeon.TileDoor:
-		return r.doorTileFog
-	case dungeon.TileStairsUp:
-		return r.stairsUpTileFog
-	case dungeon.TileStairsDown:
-		return r.stairsDownTileFog
-	default:
-		return r.unexploredTile
 	}
 }
 

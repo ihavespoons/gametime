@@ -159,3 +159,26 @@ func TestRenderer_CoordinateConversion_Roundtrip(t *testing.T) {
 		}
 	}
 }
+
+func TestFogOpacity_ValidRange(t *testing.T) {
+	// FogOpacity should be between 0 and 1 for proper rendering
+	assert.GreaterOrEqual(t, FogOpacity, 0.0, "FogOpacity should be >= 0")
+	assert.LessOrEqual(t, FogOpacity, 1.0, "FogOpacity should be <= 1")
+	// The value should be less than 1 to actually create a fog effect
+	assert.Less(t, FogOpacity, 1.0, "FogOpacity should be < 1 for visible fog effect")
+}
+
+func TestNewRenderer_UnexploredTile(t *testing.T) {
+	r := NewRenderer()
+
+	// Unexplored tile should be initialized
+	assert.NotNil(t, r.unexploredTile)
+}
+
+func TestRenderer_GetTileImage_InvalidTile(t *testing.T) {
+	r := NewRenderer()
+
+	// Invalid tile type should return nil
+	invalidTile := dungeon.TileType(255)
+	assert.Nil(t, r.getTileImage(invalidTile))
+}

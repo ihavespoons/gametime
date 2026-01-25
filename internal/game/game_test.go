@@ -1179,7 +1179,7 @@ func TestInput_PickupAction(t *testing.T) {
 	// Create an item at the player's position
 	item := g.Entities.CreateEntity(core.EntityTypeItem, "Health Potion").
 		WithPosition(startX, startY).
-		WithItem(core.ItemTypeConsumable, 10)
+		WithItem(10, "heal", 25)
 
 	itemID := item.ID
 
