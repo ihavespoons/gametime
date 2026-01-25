@@ -154,30 +154,6 @@ type Velocity struct {
 	Speed float64 // Movement speed multiplier (1.0 = normal)
 }
 
-// AIType defines different AI behavior patterns.
-type AIType int
-
-const (
-	AITypeNone AIType = iota
-	AITypeWander       // Moves randomly
-	AITypeChase        // Chases target (usually player)
-	AITypeFlee         // Flees from target
-	AITypePatrol       // Patrols between points
-	AITypeStationary   // Stays in place but can act
-)
-
-// AI contains behavior and decision-making data for entities.
-type AI struct {
-	Type           AIType    // The type of AI behavior
-	TargetID       EntityID  // Target entity (for chase/flee behaviors)
-	DetectionRange int       // How far the entity can detect targets
-	PatrolPoints   []Position // Points to patrol between (for patrol AI)
-	PatrolIndex    int        // Current patrol point index
-	AlertLevel     int        // 0=idle, 1=suspicious, 2=alert
-	LastKnownX     int        // Last known position of target
-	LastKnownY     int        // Last known position of target
-}
-
 // Item contains data for entities that can be picked up or used.
 type Item struct {
 	Stackable  bool   // Can this item stack?
@@ -214,19 +190,11 @@ type Entity struct {
 	Renderable *Renderable
 	Sprite     *Sprite
 	Velocity   *Velocity
-	AI         *AI
+	AI         *AIComponent
 	Inventory  *Inventory
 	Item       *Item
 	Experience *Experience
 	Consumable *Consumable
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
-	AI         *AIComponent
-=======
->>>>>>> origin/main
->>>>>>> origin/main
->>>>>>> origin/main
 
 	// Flags
 	BlocksMovement bool
@@ -330,34 +298,6 @@ func (e *Entity) WithVelocity(dx, dy int, speed float64) *Entity {
 		DX:    dx,
 		DY:    dy,
 		Speed: speed,
-	}
-	return e
-}
-
-// WithAI adds an AI component to the entity.
-func (e *Entity) WithAI(aiType AIType, detectionRange int) *Entity {
-	e.AI = &AI{
-		Type:           aiType,
-		DetectionRange: detectionRange,
-		PatrolPoints:   nil,
-		PatrolIndex:    0,
-		AlertLevel:     0,
-	}
-	return e
-}
-
-// WithPatrolPoints sets patrol points for an entity with patrol AI.
-func (e *Entity) WithPatrolPoints(points []Position) *Entity {
-	if e.AI != nil {
-		e.AI.PatrolPoints = points
-	}
-	return e
-}
-
-// WithTarget sets the target entity for AI behaviors like chase/flee.
-func (e *Entity) WithTarget(targetID EntityID) *Entity {
-	if e.AI != nil {
-		e.AI.TargetID = targetID
 	}
 	return e
 }

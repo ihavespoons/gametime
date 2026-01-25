@@ -258,30 +258,21 @@ func TestEntity_WithVelocity(t *testing.T) {
 }
 
 func TestEntity_WithAI(t *testing.T) {
-	entity := NewEntity(1, EntityTypeEnemy, "Goblin").WithAI(AITypeChase, 8)
+	ai := NewAIComponent().WithBehavior(AIBehaviorChase).WithDetectRange(8)
+	entity := NewEntity(1, EntityTypeEnemy, "Goblin").WithAI(ai)
 
 	assert.NotNil(t, entity.AI)
-	assert.Equal(t, AITypeChase, entity.AI.Type)
-	assert.Equal(t, 8, entity.AI.DetectionRange)
-	assert.Equal(t, 0, entity.AI.AlertLevel)
+	assert.Equal(t, AIBehaviorChase, entity.AI.Behavior)
+	assert.Equal(t, 8, entity.AI.DetectRange)
 }
 
-func TestEntity_WithPatrolPoints(t *testing.T) {
-	points := []Position{{X: 0, Y: 0}, {X: 5, Y: 5}, {X: 0, Y: 5}}
-	entity := NewEntity(1, EntityTypeEnemy, "Guard").
-		WithAI(AITypePatrol, 5).
-		WithPatrolPoints(points)
+func TestEntity_WithDefaultAI(t *testing.T) {
+	entity := NewEntity(1, EntityTypeEnemy, "Guard").WithPosition(5, 10).WithDefaultAI()
 
-	assert.Len(t, entity.AI.PatrolPoints, 3)
-	assert.Equal(t, 5, entity.AI.PatrolPoints[1].X)
-}
-
-func TestEntity_WithTarget(t *testing.T) {
-	entity := NewEntity(1, EntityTypeEnemy, "Hunter").
-		WithAI(AITypeChase, 10).
-		WithTarget(EntityID(42))
-
-	assert.Equal(t, EntityID(42), entity.AI.TargetID)
+	assert.NotNil(t, entity.AI)
+	assert.Equal(t, AIBehaviorChase, entity.AI.Behavior) // Default behavior
+	assert.Equal(t, 5, entity.AI.HomeX)
+	assert.Equal(t, 10, entity.AI.HomeY)
 }
 
 func TestEntity_WithItem(t *testing.T) {
@@ -316,8 +307,8 @@ func TestEntity_WithHidden(t *testing.T) {
 func TestEntityManager_GetEntitiesWithAI(t *testing.T) {
 	em := NewEntityManager()
 	em.CreateEntity(EntityTypePlayer, "Player")
-	em.CreateEntity(EntityTypeEnemy, "Goblin1").WithAI(AITypeChase, 8)
-	em.CreateEntity(EntityTypeEnemy, "Goblin2").WithAI(AITypeWander, 5)
+	em.CreateEntity(EntityTypeEnemy, "Goblin1").WithDefaultAI()
+	em.CreateEntity(EntityTypeEnemy, "Goblin2").WithAI(NewAIComponent().WithBehavior(AIBehaviorWander))
 	em.CreateEntity(EntityTypeItem, "Sword")
 
 	aiEntities := em.GetEntitiesWithAI()
@@ -461,23 +452,21 @@ func TestNewEntityTypes(t *testing.T) {
 	assert.Equal(t, EntityTypeContainer, container.Type)
 }
 
-func TestAITypes(t *testing.T) {
+func TestAIBehaviors(t *testing.T) {
 	tests := []struct {
-		aiType AIType
-		name   string
+		behavior AIBehavior
+		name     string
 	}{
-		{AITypeNone, "None"},
-		{AITypeWander, "Wander"},
-		{AITypeChase, "Chase"},
-		{AITypeFlee, "Flee"},
-		{AITypePatrol, "Patrol"},
-		{AITypeStationary, "Stationary"},
+		{AIBehaviorChase, "Chase"},
+		{AIBehaviorWander, "Wander"},
+		{AIBehaviorGuard, "Guard"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			entity := NewEntity(1, EntityTypeEnemy, "Test").WithAI(tt.aiType, 5)
-			assert.Equal(t, tt.aiType, entity.AI.Type)
+			ai := NewAIComponent().WithBehavior(tt.behavior)
+			entity := NewEntity(1, EntityTypeEnemy, "Test").WithAI(ai)
+			assert.Equal(t, tt.behavior, entity.AI.Behavior)
 		})
 	}
 }
@@ -490,7 +479,7 @@ func TestEntityBuilderChaining(t *testing.T) {
 		WithRenderable('B', 255, 0, 0, 255).
 		WithSprite("boss.png", 0, 0, 64, 64).
 		WithAnimation(8, 12.0).
-		WithAI(AITypeChase, 15).
+		WithDefaultAI().
 		WithBlocksMovement(true).
 		WithBlocksSight(false).
 		WithInventory(5)

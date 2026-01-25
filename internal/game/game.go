@@ -1,11 +1,7 @@
 package game
 
 import (
-<<<<<<< HEAD
-=======
-	"image/color"
 	"math/rand"
->>>>>>> origin/main
 	"time"
 
 	"github.com/ihavespoons/gametime/internal/core"
