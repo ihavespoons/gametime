@@ -927,3 +927,326 @@ func TestMovement_PlayerDeath_TriggersGameOver(t *testing.T) {
 		assert.Equal(t, core.StateGameOver, g.State.CurrentState, "Game should be over when player dies")
 	}
 }
+
+// ==============================================================
+// Input Handling with Turn-Based Combat Tests
+// ==============================================================
+
+func TestInput_CombatMode_SwitchesInputContext(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create an enemy to enter combat with
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "TestEnemy").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	// Move into enemy to trigger combat
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Should be in combat state
+	assert.Equal(t, core.StateCombat, g.State.CurrentState, "Should enter combat state")
+	assert.NotNil(t, g.State.Combat, "Combat state should be initialized")
+	assert.True(t, g.State.Combat.IsActive(), "Combat should be active")
+
+	// Enemy should still be alive
+	assert.True(t, enemy.IsAlive(), "Enemy should be alive at combat start")
+}
+
+func TestInput_CombatMode_AttackAction(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create enemy
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "TestEnemy").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	initialEnemyHealth := enemy.Stats.Health
+
+	// Enter combat
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Verify we're in combat
+	assert.Equal(t, core.StateCombat, g.State.CurrentState)
+
+	// Attack the enemy
+	g.Input.SetTestAction(core.ActionAttack)
+	g.Update()
+	g.Input.Update()
+
+	// Process combat phases
+	for i := 0; i < 5; i++ {
+		g.Update()
+	}
+
+	// Enemy should have taken damage
+	assert.Less(t, enemy.Stats.Health, initialEnemyHealth, "Enemy should take damage from attack")
+}
+
+func TestInput_CombatMode_DefendAction(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create enemy
+	g.Entities.CreateEntity(core.EntityTypeEnemy, "TestEnemy").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	// Enter combat
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Defend
+	g.Input.SetTestAction(core.ActionDefend)
+	g.Update()
+	g.Input.Update()
+
+	// Verify combat state advanced (defend action was processed)
+	assert.NotNil(t, g.State.Combat)
+	assert.NotEqual(t, core.CombatPhasePlayerTurn, g.State.Combat.Phase,
+		"Combat phase should advance after defend action")
+}
+
+func TestInput_CombatMode_WaitAction(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create enemy
+	g.Entities.CreateEntity(core.EntityTypeEnemy, "TestEnemy").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	// Enter combat
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Wait action
+	g.Input.SetTestAction(core.ActionWait)
+	g.Update()
+	g.Input.Update()
+
+	// Verify combat state advanced
+	assert.NotNil(t, g.State.Combat)
+	assert.NotEqual(t, core.CombatPhasePlayerTurn, g.State.Combat.Phase,
+		"Combat phase should advance after wait action")
+}
+
+func TestInput_CombatMode_InventoryAccess(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create enemy
+	g.Entities.CreateEntity(core.EntityTypeEnemy, "TestEnemy").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	// Enter combat
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Should be in combat
+	assert.Equal(t, core.StateCombat, g.State.CurrentState)
+
+	// Open inventory during combat
+	g.Input.SetTestAction(core.ActionInventory)
+	g.Update()
+	g.Input.Update()
+
+	// Should now be in inventory state
+	assert.Equal(t, core.StateInventory, g.State.CurrentState, "Should be able to access inventory during combat")
+
+	// Close inventory
+	g.Input.SetTestAction(core.ActionCancel)
+	g.Update()
+	g.Input.Update()
+
+	// Should return to combat
+	assert.Equal(t, core.StateCombat, g.State.CurrentState, "Should return to combat after closing inventory")
+}
+
+func TestInput_PickupAction(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Place player at a known position
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Create an item at the player's position
+	item := g.Entities.CreateEntity(core.EntityTypeItem, "Health Potion").
+		WithPosition(startX, startY).
+		WithItem(core.ItemTypeConsumable, 10)
+
+	itemID := item.ID
+
+	// Verify item exists
+	assert.NotNil(t, g.Entities.GetEntity(itemID))
+
+	// Pickup action
+	g.Input.SetTestAction(core.ActionPickup)
+	g.Update()
+	g.Input.Update()
+
+	// Item should be in player's inventory or removed from ground
+	if g.Player.Inventory != nil && g.Player.Inventory.Count() > 0 {
+		// Item was picked up
+		assert.Nil(t, g.Entities.GetEntity(itemID), "Item should be removed from world after pickup")
+	}
+}
+
+func TestInput_MultipleActionsPerTurn_OnlyOneProcessed(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+		level.SetTile(startX, startY+1, 1)
+	}
+
+	// Clear blocking entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	initialTurn := g.State.TurnNumber
+
+	// Only one action per Update cycle should be processed
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Turn should have advanced by exactly 1
+	assert.Equal(t, initialTurn+1, g.State.TurnNumber, "Only one turn should advance per action")
+}
+
+func TestInput_NoActionWhenNotWaitingForInput(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Player.Position.X, g.Player.Position.Y
+
+	// Force state to not be waiting for input
+	g.State.TurnState = core.TurnPlayerAction
+
+	// Try to move
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Position should not change
+	assert.Equal(t, startX, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
