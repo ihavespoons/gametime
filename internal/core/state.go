@@ -200,12 +200,11 @@ func (sm *StateManager) GameOver() {
 
 // ToggleInventory toggles inventory view.
 func (sm *StateManager) ToggleInventory() {
-	if sm.CurrentState == StatePlaying {
+	if sm.CurrentState == StatePlaying || sm.CurrentState == StateCombat {
 		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StateInventory
 	} else if sm.CurrentState == StateInventory {
-		sm.PreviousState = sm.CurrentState
-		sm.CurrentState = StatePlaying
+		sm.CurrentState = sm.PreviousState
 	}
 }
 

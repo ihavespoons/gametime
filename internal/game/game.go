@@ -279,8 +279,10 @@ func (g *Game) updateGameOver(action core.Action) {
 }
 
 func (g *Game) updateInventory(action core.Action) {
-	// Use inventory-specific action handling
-	action = g.Input.GetInventoryAction()
+	// Use inventory-specific action handling only if no action was provided
+	if action == core.ActionNone {
+		action = g.Input.GetInventoryAction()
+	}
 
 	if action == core.ActionInventory || action == core.ActionCancel {
 		g.State.ToggleInventory()

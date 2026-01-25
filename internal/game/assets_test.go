@@ -1,6 +1,9 @@
 package game
 
 import (
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -161,27 +164,21 @@ func TestAssetManager_LoadImage_ValidPNG(t *testing.T) {
 	tempDir := t.TempDir()
 	testImagePath := filepath.Join(tempDir, "test.png")
 
-	// Create a minimal valid PNG file (1x1 red pixel)
-	// PNG signature + IHDR + IDAT + IEND chunks for a minimal image
-	pngData := []byte{
-		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // PNG signature
-		0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR chunk length + type
-		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, // Width=1, Height=1
-		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, // 8-bit RGB, CRC
-		0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54, // IDAT chunk
-		0x08, 0xD7, 0x63, 0xF8, 0x0F, 0x00, 0x00, 0x01, 0x01, 0x00, 0x05, 0xFE, 0xCE, 0x71, 0x83, // Compressed data + CRC
-		0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, // IEND chunk
-		0xAE, 0x42, 0x60, 0x82, // CRC
-	}
+	// Create a minimal valid PNG file programmatically
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.Set(0, 0, color.RGBA{255, 0, 0, 255}) // Red pixel
 
-	err := os.WriteFile(testImagePath, pngData, 0644)
+	f, err := os.Create(testImagePath)
 	require.NoError(t, err)
+	err = png.Encode(f, img)
+	require.NoError(t, err)
+	f.Close()
 
 	am := NewAssetManager(tempDir)
-	img, err := am.LoadImage("test.png")
+	loadedImg, err := am.LoadImage("test.png")
 
 	assert.NoError(t, err)
-	assert.NotNil(t, img)
+	assert.NotNil(t, loadedImg)
 }
 
 func TestAssetManager_LoadSpriteSheet_Valid(t *testing.T) {
@@ -189,20 +186,19 @@ func TestAssetManager_LoadSpriteSheet_Valid(t *testing.T) {
 	tempDir := t.TempDir()
 	testImagePath := filepath.Join(tempDir, "sprite.png")
 
-	// Create a minimal valid PNG file
-	pngData := []byte{
-		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-		0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-		0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE,
-		0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41, 0x54,
-		0x08, 0xD7, 0x63, 0xF8, 0x0F, 0x00, 0x00, 0x01, 0x01, 0x00, 0x05, 0xFE, 0xCE, 0x71, 0x83,
-		0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
-		0xAE, 0x42, 0x60, 0x82,
+	// Create a minimal valid PNG file programmatically
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for x := 0; x < 32; x++ {
+		for y := 0; y < 32; y++ {
+			img.Set(x, y, color.RGBA{0, 255, 0, 255}) // Green pixels
+		}
 	}
 
-	err := os.WriteFile(testImagePath, pngData, 0644)
+	f, err := os.Create(testImagePath)
 	require.NoError(t, err)
+	err = png.Encode(f, img)
+	require.NoError(t, err)
+	f.Close()
 
 	am := NewAssetManager(tempDir)
 	err = am.LoadSpriteSheet("test_sprite", "sprite.png")

@@ -423,10 +423,11 @@ func TestStateManager_ToggleInventory_TracksPreviousState(t *testing.T) {
 	assert.Equal(t, StateInventory, sm.CurrentState)
 	assert.Equal(t, StatePlaying, sm.PreviousState)
 
-	// Close inventory
+	// Close inventory - returns to previous state without changing PreviousState
 	sm.ToggleInventory()
 	assert.Equal(t, StatePlaying, sm.CurrentState)
-	assert.Equal(t, StateInventory, sm.PreviousState)
+	// PreviousState remains StatePlaying (the state before opening inventory)
+	assert.Equal(t, StatePlaying, sm.PreviousState)
 }
 
 // Tests for combat state management
