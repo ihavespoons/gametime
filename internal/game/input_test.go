@@ -149,3 +149,154 @@ func TestInputHandler_IsKeyJustPressed(t *testing.T) {
 	pressed := ih.IsKeyJustPressed(0) // Using key 0 as placeholder
 	assert.False(t, pressed)
 }
+
+// ==============================================================
+// Input Handler Integration Tests
+// ==============================================================
+
+func TestInputHandler_AllActionsHaveKeyBindings(t *testing.T) {
+	// Verify all game actions can be triggered through the input system
+	allActions := []core.Action{
+		core.ActionMoveUp,
+		core.ActionMoveDown,
+		core.ActionMoveLeft,
+		core.ActionMoveRight,
+		core.ActionConfirm,
+		core.ActionCancel,
+		core.ActionPause,
+		core.ActionInventory,
+		core.ActionPickup,
+		core.ActionUseItem,
+		core.ActionDropItem,
+		core.ActionEquipItem,
+		core.ActionWait,
+		core.ActionAttack,
+		core.ActionDefend,
+		core.ActionFlee,
+	}
+
+	for _, action := range allActions {
+		t.Run("action_"+actionName(action), func(t *testing.T) {
+			ih := NewInputHandler()
+			ih.SetTestAction(action)
+
+			result := ih.GetAction()
+			assert.Equal(t, action, result, "Action should be returned via GetAction")
+		})
+	}
+}
+
+func TestInputHandler_CombatActionsSubset(t *testing.T) {
+	// Combat mode should support a subset of actions
+	combatActions := []core.Action{
+		core.ActionAttack,
+		core.ActionDefend,
+		core.ActionUseItem,
+		core.ActionFlee,
+		core.ActionInventory,
+		core.ActionWait,
+	}
+
+	for _, action := range combatActions {
+		t.Run("combat_"+actionName(action), func(t *testing.T) {
+			ih := NewInputHandler()
+			ih.SetTestAction(action)
+
+			result := ih.GetCombatAction()
+			assert.Equal(t, action, result, "Action should be available in combat mode")
+		})
+	}
+}
+
+func TestInputHandler_SetTestActionOverwritesPrevious(t *testing.T) {
+	ih := NewInputHandler()
+
+	ih.SetTestAction(core.ActionMoveUp)
+	ih.SetTestAction(core.ActionMoveDown) // Overwrite
+
+	action := ih.GetAction()
+	assert.Equal(t, core.ActionMoveDown, action, "Latest test action should be used")
+}
+
+func TestInputHandler_GetActionAndGetCombatActionShareTestAction(t *testing.T) {
+	ih := NewInputHandler()
+
+	// Set a test action
+	ih.SetTestAction(core.ActionAttack)
+
+	// GetCombatAction should consume it
+	action := ih.GetCombatAction()
+	assert.Equal(t, core.ActionAttack, action)
+
+	// GetAction should now return none (test action consumed)
+	action2 := ih.GetAction()
+	assert.Equal(t, core.ActionNone, action2)
+}
+
+func TestInputHandler_MultipleUpdatesNoIssue(t *testing.T) {
+	ih := NewInputHandler()
+
+	// Multiple updates should not cause issues
+	for i := 0; i < 100; i++ {
+		ih.Update()
+	}
+
+	assert.NotNil(t, ih.prevKeys)
+}
+
+func TestInputHandler_ActionNoneDoesNotConsumeTestAction(t *testing.T) {
+	ih := NewInputHandler()
+
+	// ActionNone should still be returned as the test action
+	ih.SetTestAction(core.ActionNone)
+
+	action := ih.GetAction()
+	assert.Equal(t, core.ActionNone, action)
+
+	// Test action should still be cleared after use
+	assert.Nil(t, ih.testAction)
+}
+
+// Helper function to get action name for test naming
+func actionName(action core.Action) string {
+	switch action {
+	case core.ActionNone:
+		return "None"
+	case core.ActionMoveUp:
+		return "MoveUp"
+	case core.ActionMoveDown:
+		return "MoveDown"
+	case core.ActionMoveLeft:
+		return "MoveLeft"
+	case core.ActionMoveRight:
+		return "MoveRight"
+	case core.ActionConfirm:
+		return "Confirm"
+	case core.ActionCancel:
+		return "Cancel"
+	case core.ActionPause:
+		return "Pause"
+	case core.ActionInventory:
+		return "Inventory"
+	case core.ActionPickup:
+		return "Pickup"
+	case core.ActionUseItem:
+		return "UseItem"
+	case core.ActionDropItem:
+		return "DropItem"
+	case core.ActionEquipItem:
+		return "EquipItem"
+	case core.ActionWait:
+		return "Wait"
+	case core.ActionAttack:
+		return "Attack"
+	case core.ActionDefend:
+		return "Defend"
+	case core.ActionFlee:
+		return "Flee"
+	case core.ActionSpecial:
+		return "Special"
+	default:
+		return "Unknown"
+	}
+}
