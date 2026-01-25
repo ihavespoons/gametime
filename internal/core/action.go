@@ -18,6 +18,11 @@ const (
 	ActionDropItem
 	ActionEquipItem
 	ActionWait
+	// Combat-specific actions
+	ActionAttack  // Attack in combat
+	ActionDefend  // Defend in combat
+	ActionFlee    // Flee from combat
+	ActionSpecial // Use special ability
 )
 
 // Direction represents a cardinal direction.
@@ -75,6 +80,16 @@ func GetDirection(action Action) Direction {
 func IsMovementAction(action Action) bool {
 	switch action {
 	case ActionMoveUp, ActionMoveDown, ActionMoveLeft, ActionMoveRight:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsCombatAction returns true if the action is a combat-specific action.
+func IsCombatAction(action Action) bool {
+	switch action {
+	case ActionAttack, ActionDefend, ActionFlee, ActionSpecial:
 		return true
 	default:
 		return false

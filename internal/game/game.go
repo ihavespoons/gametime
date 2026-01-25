@@ -141,8 +141,13 @@ func (g *Game) spawnItemsForCurrentLevel(seed int64) {
 
 // Update handles game logic updates. Called every tick (60 times per second by default).
 func (g *Game) Update() error {
-	// Process input and get action
-	action := g.Input.GetAction()
+	// Process input - use combat-specific input when in combat
+	var action core.Action
+	if g.State.CurrentState == core.StateCombat {
+		action = g.Input.GetCombatAction()
+	} else {
+		action = g.Input.GetAction()
+	}
 
 	// Handle state-specific logic
 	switch g.State.CurrentState {
@@ -156,6 +161,8 @@ func (g *Game) Update() error {
 		g.updateGameOver(action)
 	case core.StateInventory:
 		g.updateInventory(action)
+	case core.StateCombat:
+		g.updateCombat(action)
 	}
 
 	// Update input handler at end of frame
@@ -235,6 +242,253 @@ func (g *Game) updateInventory(action core.Action) {
 	}
 }
 
+// updateCombat handles combat state updates.
+func (g *Game) updateCombat(action core.Action) {
+	combat := g.State.Combat
+	if combat == nil || !combat.IsActive() {
+		g.State.ExitCombat()
+		return
+	}
+
+	// Handle combat end conditions
+	if combat.CheckCombatEnd(g.Player) {
+		switch combat.Phase {
+		case core.CombatPhaseVictory:
+			g.handleCombatVictory()
+		case core.CombatPhaseDefeat:
+			g.State.HandleCombatDefeat()
+		case core.CombatPhaseFlee:
+			g.State.HandleCombatFlee()
+		}
+		return
+	}
+
+	// Handle inventory access during combat
+	if action == core.ActionInventory {
+		g.State.ToggleInventory()
+		return
+	}
+
+	// Process based on current combat phase
+	switch combat.Phase {
+	case core.CombatPhasePlayerTurn:
+		g.handleCombatPlayerTurn(action)
+	case core.CombatPhaseEnemyTurn:
+		g.processCombatEnemyTurn()
+	case core.CombatPhaseExecution:
+		g.processCombatExecution()
+	case core.CombatPhaseResolution:
+		g.processCombatResolution()
+	}
+}
+
+// enterCombatWith starts combat with an enemy.
+func (g *Game) enterCombatWith(enemy *core.Entity) {
+	if g.Player == nil || enemy == nil {
+		return
+	}
+
+	participants := []*core.Entity{g.Player, enemy}
+	if g.State.EnterCombat(participants) {
+		g.State.AddMessage("Combat with " + enemy.Name + "!")
+	}
+}
+
+// handleCombatPlayerTurn processes player input during their combat turn.
+func (g *Game) handleCombatPlayerTurn(action core.Action) {
+	combat := g.State.Combat
+
+	if action == core.ActionNone {
+		return
+	}
+
+	// Get the first living enemy as default target
+	enemies := combat.GetLivingEnemies()
+	var target *core.Entity
+	if len(enemies) > 0 {
+		target = enemies[0]
+	}
+
+	switch action {
+	case core.ActionAttack:
+		if target != nil {
+			combatAction := core.NewCombatAction(core.CombatActionAttack, g.Player).WithTarget(target)
+			combat.ActionQueue.Enqueue(combatAction)
+			combat.AddMessage(g.Player.Name + " prepares to attack " + target.Name)
+			combat.AdvancePhase()
+		} else {
+			combat.AddMessage("No target to attack!")
+		}
+
+	case core.ActionDefend:
+		combatAction := core.NewCombatAction(core.CombatActionDefend, g.Player)
+		combat.ActionQueue.Enqueue(combatAction)
+		combat.AddMessage(g.Player.Name + " takes a defensive stance")
+		combat.AdvancePhase()
+
+	case core.ActionUseItem:
+		g.handleCombatUseItem()
+
+	case core.ActionFlee:
+		g.handleCombatFlee()
+
+	case core.ActionWait:
+		combatAction := core.NewCombatAction(core.CombatActionWait, g.Player)
+		combat.ActionQueue.Enqueue(combatAction)
+		combat.AddMessage(g.Player.Name + " waits")
+		combat.AdvancePhase()
+	}
+}
+
+// handleCombatUseItem uses an item during combat.
+func (g *Game) handleCombatUseItem() {
+	combat := g.State.Combat
+
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	// Find first consumable item
+	for _, item := range g.Player.Inventory.Items {
+		if item != nil && item.Consumable != nil {
+			combatAction := core.NewCombatAction(core.CombatActionUseItem, g.Player).WithItem(item)
+			combat.ActionQueue.Enqueue(combatAction)
+			combat.AddMessage(g.Player.Name + " prepares to use " + item.Name)
+			combat.AdvancePhase()
+			return
+		}
+	}
+	combat.AddMessage("No usable items!")
+}
+
+// handleCombatFlee attempts to flee from combat.
+func (g *Game) handleCombatFlee() {
+	combat := g.State.Combat
+
+	enemies := combat.GetLivingEnemies()
+	fleeChance := core.CalculateFleeChance(g.Player, enemies)
+
+	// Simple random check using turn number as pseudo-random seed
+	randomValue := (g.State.TurnNumber * 17) % 100
+	if randomValue < fleeChance {
+		combat.Phase = core.CombatPhaseFlee
+		combat.AddMessage("You successfully flee!")
+	} else {
+		combat.AddMessage("Failed to flee!")
+		// Fleeing takes a turn even on failure
+		combatAction := core.NewCombatAction(core.CombatActionWait, g.Player)
+		combat.ActionQueue.Enqueue(combatAction)
+		combat.AdvancePhase()
+	}
+}
+
+// processCombatEnemyTurn handles enemy AI during combat.
+func (g *Game) processCombatEnemyTurn() {
+	combat := g.State.Combat
+	currentActor := combat.GetCurrentActor()
+
+	if currentActor == nil || currentActor.Type != core.EntityTypeEnemy {
+		combat.AdvancePhase()
+		return
+	}
+
+	if !currentActor.IsAlive() {
+		combat.TurnOrder.AdvanceToNext()
+		return
+	}
+
+	// Enemy AI decides action
+	var action *core.CombatAction
+
+	// Check if player is in attack range (adjacent)
+	if g.isAdjacent(currentActor, g.Player) {
+		action = core.NewCombatAction(core.CombatActionAttack, currentActor).WithTarget(g.Player)
+		combat.AddMessage(currentActor.Name + " attacks!")
+	} else {
+		// Not adjacent - either wait or move toward player
+		action = core.NewCombatAction(core.CombatActionWait, currentActor)
+		combat.AddMessage(currentActor.Name + " prepares for battle")
+	}
+
+	combat.ActionQueue.Enqueue(action)
+	combat.AdvancePhase()
+}
+
+// processCombatExecution executes queued combat actions.
+func (g *Game) processCombatExecution() {
+	combat := g.State.Combat
+
+	for !combat.ActionQueue.IsEmpty() {
+		action := combat.ActionQueue.Dequeue()
+		if action == nil {
+			continue
+		}
+
+		result := core.ExecuteCombatAction(action, combat)
+
+		// Add result message to both combat and main message log
+		if result.Message != "" {
+			combat.AddMessage(result.Message)
+			g.State.AddMessage(result.Message)
+		}
+
+		// Handle death
+		if result.DefenderDied && result.Defender != nil {
+			if result.Defender.Type == core.EntityTypeEnemy {
+				// Award XP for killing enemy
+				xp := core.ExperienceForKill(result.Defender)
+				leveledUp, newLevel := g.Player.GainExperience(xp)
+				g.State.AddMessage("Gained " + core.Itoa(xp) + " XP!")
+				combat.AddMessage("Gained " + core.Itoa(xp) + " XP!")
+				if leveledUp {
+					g.State.AddMessage("Level up! Now level " + core.Itoa(newLevel) + "!")
+					combat.AddMessage("Level up! Now level " + core.Itoa(newLevel) + "!")
+				}
+
+				// Drop loot
+				g.dropEnemyLoot(result.Defender)
+
+				// Remove from combat and game
+				combat.RemoveCombatant(result.Defender.ID)
+				g.Entities.RemoveEntity(result.Defender.ID)
+			}
+		}
+	}
+
+	combat.AdvancePhase()
+}
+
+// processCombatResolution resolves end of turn and checks for combat end.
+func (g *Game) processCombatResolution() {
+	combat := g.State.Combat
+
+	// Clean up dead participants
+	combat.TurnOrder.RemoveDeadParticipants()
+
+	// Check for combat end
+	if combat.CheckCombatEnd(g.Player) {
+		return
+	}
+
+	// Advance to next turn
+	combat.AdvancePhase()
+}
+
+// handleCombatVictory processes victory in combat.
+func (g *Game) handleCombatVictory() {
+	g.State.AddMessage("Victory!")
+	g.State.HandleCombatVictory()
+	g.ProcessTurn() // Process a turn for any waiting enemies
+}
+
+// isAdjacent checks if two entities are adjacent (Manhattan distance of 1).
+func (g *Game) isAdjacent(a, b *core.Entity) bool {
+	if a == nil || b == nil || a.Position == nil || b.Position == nil {
+		return false
+	}
+	return core.ManhattanDist(a.Position.X, a.Position.Y, b.Position.X, b.Position.Y) == 1
+}
+
 func (g *Game) handleMovement(action core.Action) {
 	if g.Player == nil || g.Player.Position == nil {
 		return
@@ -260,9 +514,9 @@ func (g *Game) handleMovement(action core.Action) {
 	// Check for blocking entity
 	blocker := g.Entities.GetBlockingEntityAt(newX, newY)
 	if blocker != nil && blocker.ID != g.Player.ID {
-		// Handle combat with enemy
+		// Handle combat with enemy - enter turn-based combat
 		if blocker.Type == core.EntityTypeEnemy && blocker.Stats != nil {
-			g.handleCombat(g.Player, blocker)
+			g.enterCombatWith(blocker)
 			return
 		}
 		g.State.AddMessage("Blocked by " + blocker.Name)
@@ -280,7 +534,7 @@ func (g *Game) handleMovement(action core.Action) {
 	g.ProcessTurn()
 }
 
-// handleCombat processes combat between attacker and defender
+// handleCombat processes combat between attacker and defender (quick combat for non-turn-based scenarios)
 func (g *Game) handleCombat(attacker, defender *core.Entity) {
 	result := core.Attack(attacker, defender)
 	g.State.AddMessage(result.Message)
@@ -312,6 +566,12 @@ func (g *Game) handleCombat(attacker, defender *core.Entity) {
 	if !g.Player.IsAlive() {
 		g.State.GameOver()
 	}
+}
+
+// handleQuickCombat processes a single attack without entering full turn-based combat.
+// Used for quick encounters where full combat flow is not needed.
+func (g *Game) handleQuickCombat(attacker, defender *core.Entity) {
+	g.handleCombat(attacker, defender)
 }
 
 // handlePickup attempts to pick up an item at the player's position

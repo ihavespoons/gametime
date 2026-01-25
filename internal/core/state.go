@@ -14,6 +14,8 @@ const (
 	StateGameOver
 	// StateInventory is when viewing inventory.
 	StateInventory
+	// StateCombat is when in active turn-based combat.
+	StateCombat
 )
 
 // String returns a human-readable name for the game state.
@@ -29,6 +31,8 @@ func (s GameState) String() string {
 		return "GameOver"
 	case StateInventory:
 		return "Inventory"
+	case StateCombat:
+		return "Combat"
 	default:
 		return "Unknown"
 	}
@@ -83,6 +87,9 @@ type StateManager struct {
 	TurnState     TurnState
 	TurnNumber    int
 	Messages      []string
+
+	// Combat state
+	Combat *CombatState
 }
 
 // ValidTransition checks if a state transition is allowed.
@@ -92,13 +99,15 @@ func ValidTransition(from, to GameState) bool {
 	case StateTitle:
 		return to == StatePlaying
 	case StatePlaying:
-		return to == StatePaused || to == StateGameOver || to == StateInventory
+		return to == StatePaused || to == StateGameOver || to == StateInventory || to == StateCombat
 	case StatePaused:
-		return to == StatePlaying || to == StateTitle
+		return to == StatePlaying || to == StateTitle || to == StateCombat
 	case StateGameOver:
 		return to == StateTitle
 	case StateInventory:
-		return to == StatePlaying
+		return to == StatePlaying || to == StateCombat
+	case StateCombat:
+		return to == StatePlaying || to == StateGameOver || to == StateInventory || to == StatePaused
 	}
 	return false
 }
@@ -116,6 +125,7 @@ func NewStateManager() *StateManager {
 		TurnState:     TurnPlayerInput,
 		TurnNumber:    0,
 		Messages:      make([]string, 0),
+		Combat:        NewCombatState(),
 	}
 }
 
@@ -242,4 +252,78 @@ func (sm *StateManager) GetRecentMessages(count int) []string {
 // ClearMessages clears all messages.
 func (sm *StateManager) ClearMessages() {
 	sm.Messages = make([]string, 0)
+}
+
+// EnterCombat transitions to combat state with the given participants.
+func (sm *StateManager) EnterCombat(participants []*Entity) bool {
+	if sm.CurrentState != StatePlaying {
+		return false
+	}
+
+	sm.PreviousState = sm.CurrentState
+	sm.CurrentState = StateCombat
+	sm.Combat.StartCombat(participants)
+	sm.AddMessage("Combat begins!")
+
+	return true
+}
+
+// ExitCombat transitions out of combat back to playing state.
+func (sm *StateManager) ExitCombat() {
+	if sm.CurrentState != StateCombat {
+		return
+	}
+
+	sm.Combat.EndCombat()
+	sm.PreviousState = sm.CurrentState
+	sm.CurrentState = StatePlaying
+}
+
+// IsInCombat returns true if currently in combat state.
+func (sm *StateManager) IsInCombat() bool {
+	return sm.CurrentState == StateCombat && sm.Combat.IsActive()
+}
+
+// GetCombatPhase returns the current combat phase.
+func (sm *StateManager) GetCombatPhase() CombatPhase {
+	if sm.Combat == nil {
+		return CombatPhaseNone
+	}
+	return sm.Combat.Phase
+}
+
+// IsCombatPlayerTurn returns true if it's the player's turn in combat.
+func (sm *StateManager) IsCombatPlayerTurn() bool {
+	return sm.CurrentState == StateCombat && sm.Combat.IsPlayerTurn()
+}
+
+// HandleCombatVictory processes combat victory and returns to playing state.
+func (sm *StateManager) HandleCombatVictory() {
+	if sm.Combat.Phase != CombatPhaseVictory {
+		return
+	}
+
+	sm.AddMessage("Victory!")
+	sm.ExitCombat()
+}
+
+// HandleCombatDefeat processes combat defeat and transitions to game over.
+func (sm *StateManager) HandleCombatDefeat() {
+	if sm.Combat.Phase != CombatPhaseDefeat {
+		return
+	}
+
+	sm.Combat.EndCombat()
+	sm.PreviousState = sm.CurrentState
+	sm.CurrentState = StateGameOver
+}
+
+// HandleCombatFlee processes fleeing from combat.
+func (sm *StateManager) HandleCombatFlee() {
+	if sm.Combat.Phase != CombatPhaseFlee {
+		return
+	}
+
+	sm.AddMessage("You fled from combat!")
+	sm.ExitCombat()
 }

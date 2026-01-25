@@ -46,6 +46,8 @@ func (ih *InputHandler) Update() {
 		ebiten.KeySpace, ebiten.KeyEnter, ebiten.KeyEscape,
 		ebiten.KeyI, ebiten.KeyP, ebiten.KeyG, ebiten.KeyU, ebiten.KeyQ,
 		ebiten.KeyE, ebiten.KeyPeriod,
+		// Combat keys
+		ebiten.KeyF, ebiten.KeyR, ebiten.KeyX,
 	}
 	for _, key := range keys {
 		ih.prevKeys[key] = ebiten.IsKeyPressed(key)
@@ -131,6 +133,65 @@ func (ih *InputHandler) GetAction() core.Action {
 	}
 
 	// Wait/Skip turn (. key - roguelike convention)
+	if ih.IsKeyJustPressed(ebiten.KeyPeriod) {
+		return core.ActionWait
+	}
+
+	// Combat-specific actions
+	// Attack (F key - for "fight")
+	if ih.IsKeyJustPressed(ebiten.KeyF) {
+		return core.ActionAttack
+	}
+
+	// Defend (R key - for "ready defense")
+	if ih.IsKeyJustPressed(ebiten.KeyR) {
+		return core.ActionDefend
+	}
+
+	// Flee (X key - for "exit")
+	if ih.IsKeyJustPressed(ebiten.KeyX) {
+		return core.ActionFlee
+	}
+
+	return core.ActionNone
+}
+
+// GetCombatAction returns action for combat context.
+// In combat, some actions have different meanings.
+func (ih *InputHandler) GetCombatAction() core.Action {
+	// For testing purposes
+	if ih.testAction != nil {
+		action := *ih.testAction
+		ih.testAction = nil
+		return action
+	}
+
+	// Attack - Space/Enter or F key
+	if ih.IsKeyJustPressed(ebiten.KeySpace) || ih.IsKeyJustPressed(ebiten.KeyEnter) || ih.IsKeyJustPressed(ebiten.KeyF) {
+		return core.ActionAttack
+	}
+
+	// Defend - R key
+	if ih.IsKeyJustPressed(ebiten.KeyR) {
+		return core.ActionDefend
+	}
+
+	// Use item - U key
+	if ih.IsKeyJustPressed(ebiten.KeyU) {
+		return core.ActionUseItem
+	}
+
+	// Flee - X or Escape key
+	if ih.IsKeyJustPressed(ebiten.KeyX) || ih.IsKeyJustPressed(ebiten.KeyEscape) {
+		return core.ActionFlee
+	}
+
+	// Inventory - I key
+	if ih.IsKeyJustPressed(ebiten.KeyI) {
+		return core.ActionInventory
+	}
+
+	// Wait/Skip turn
 	if ih.IsKeyJustPressed(ebiten.KeyPeriod) {
 		return core.ActionWait
 	}

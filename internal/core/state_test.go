@@ -428,3 +428,156 @@ func TestStateManager_ToggleInventory_TracksPreviousState(t *testing.T) {
 	assert.Equal(t, StatePlaying, sm.CurrentState)
 	assert.Equal(t, StateInventory, sm.PreviousState)
 }
+
+// Tests for combat state management
+func TestGameState_Combat(t *testing.T) {
+	assert.Equal(t, "Combat", StateCombat.String())
+}
+
+func TestValidTransition_Combat(t *testing.T) {
+	tests := []struct {
+		name     string
+		from     GameState
+		to       GameState
+		expected bool
+	}{
+		// Transitions to Combat
+		{"Playing to Combat", StatePlaying, StateCombat, true},
+		{"Title to Combat", StateTitle, StateCombat, false},
+		{"Paused to Combat", StatePaused, StateCombat, true},
+		{"Inventory to Combat", StateInventory, StateCombat, true},
+
+		// Transitions from Combat
+		{"Combat to Playing", StateCombat, StatePlaying, true},
+		{"Combat to GameOver", StateCombat, StateGameOver, true},
+		{"Combat to Inventory", StateCombat, StateInventory, true},
+		{"Combat to Paused", StateCombat, StatePaused, true},
+		{"Combat to Title", StateCombat, StateTitle, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := ValidTransition(tt.from, tt.to)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestStateManager_EnterCombat(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	// Cannot enter combat from title
+	result := sm.EnterCombat([]*Entity{player, enemy})
+	assert.False(t, result)
+	assert.Equal(t, StateTitle, sm.CurrentState)
+
+	// Can enter combat from playing
+	sm.StartGame()
+	result = sm.EnterCombat([]*Entity{player, enemy})
+	assert.True(t, result)
+	assert.Equal(t, StateCombat, sm.CurrentState)
+	assert.True(t, sm.Combat.IsActive())
+}
+
+func TestStateManager_ExitCombat(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	assert.Equal(t, StateCombat, sm.CurrentState)
+
+	sm.ExitCombat()
+	assert.Equal(t, StatePlaying, sm.CurrentState)
+	assert.False(t, sm.Combat.IsActive())
+}
+
+func TestStateManager_IsInCombat(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	assert.False(t, sm.IsInCombat())
+
+	sm.StartGame()
+	assert.False(t, sm.IsInCombat())
+
+	sm.EnterCombat([]*Entity{player, enemy})
+	assert.True(t, sm.IsInCombat())
+
+	sm.ExitCombat()
+	assert.False(t, sm.IsInCombat())
+}
+
+func TestStateManager_GetCombatPhase(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	assert.Equal(t, CombatPhaseNone, sm.GetCombatPhase())
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	assert.Equal(t, CombatPhasePlayerTurn, sm.GetCombatPhase())
+}
+
+func TestStateManager_IsCombatPlayerTurn(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 20, 10)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	assert.False(t, sm.IsCombatPlayerTurn())
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	assert.True(t, sm.IsCombatPlayerTurn())
+}
+
+func TestStateManager_HandleCombatVictory(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	sm.Combat.Phase = CombatPhaseVictory
+
+	sm.HandleCombatVictory()
+	assert.Equal(t, StatePlaying, sm.CurrentState)
+	assert.False(t, sm.Combat.IsActive())
+}
+
+func TestStateManager_HandleCombatDefeat(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	sm.Combat.Phase = CombatPhaseDefeat
+
+	sm.HandleCombatDefeat()
+	assert.Equal(t, StateGameOver, sm.CurrentState)
+}
+
+func TestStateManager_HandleCombatFlee(t *testing.T) {
+	sm := NewStateManager()
+	player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+	enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+
+	sm.StartGame()
+	sm.EnterCombat([]*Entity{player, enemy})
+	sm.Combat.Phase = CombatPhaseFlee
+
+	sm.HandleCombatFlee()
+	assert.Equal(t, StatePlaying, sm.CurrentState)
+	assert.False(t, sm.Combat.IsActive())
+}
+
+func TestNewStateManager_HasCombatState(t *testing.T) {
+	sm := NewStateManager()
+	assert.NotNil(t, sm.Combat)
+}
