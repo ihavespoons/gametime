@@ -18,6 +18,15 @@ const (
 	EnemyTypeDragon
 )
 
+// EnemySpriteInfo contains sprite rendering information for an enemy.
+type EnemySpriteInfo struct {
+	SpriteSheet     string // Name/path of the sprite sheet
+	SpriteX, SpriteY int   // Position in sprite sheet grid (in tiles)
+	Width, Height   int    // Sprite dimensions in pixels
+	AnimationFrames int    // Number of animation frames (1 = static)
+	AnimationSpeed  float64 // Frames per second
+}
+
 // EnemyDefinition defines the properties of an enemy type.
 type EnemyDefinition struct {
 	Name      string
@@ -27,9 +36,11 @@ type EnemyDefinition struct {
 	Attack    int
 	Defense   int
 	MinLevel  int // Minimum dungeon depth this enemy can spawn on
+	Sprite    *EnemySpriteInfo // Optional sprite info (nil = use glyph/color only)
 }
 
 // EnemyDefinitions maps enemy types to their definitions.
+// Sprite sheets are loaded at runtime; glyph/color is used as fallback.
 var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 	EnemyTypeRat: {
 		Name:      "Rat",
@@ -41,6 +52,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    3,
 		Defense:   1,
 		MinLevel:  0,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "retro_monsters",
+			SpriteX:         0, // Will be positioned in spritesheet
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 1,
+			AnimationSpeed:  0,
+		},
 	},
 	EnemyTypeGoblin: {
 		Name:      "Goblin",
@@ -52,6 +72,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    5,
 		Defense:   2,
 		MinLevel:  0,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "thief", // Using thief sprite for goblin
+			SpriteX:         0,
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 12,
+			AnimationSpeed:  8,
+		},
 	},
 	EnemyTypeSkeleton: {
 		Name:      "Skeleton",
@@ -63,6 +92,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    6,
 		Defense:   3,
 		MinLevel:  1,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "darkknight", // Using dark knight for skeleton
+			SpriteX:         0,
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 12,
+			AnimationSpeed:  8,
+		},
 	},
 	EnemyTypeOrc: {
 		Name:      "Orc",
@@ -74,6 +112,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    8,
 		Defense:   4,
 		MinLevel:  2,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "berserker", // Using berserker for orc
+			SpriteX:         0,
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 12,
+			AnimationSpeed:  8,
+		},
 	},
 	EnemyTypeTroll: {
 		Name:      "Troll",
@@ -85,6 +132,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    10,
 		Defense:   6,
 		MinLevel:  3,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "gladiator", // Using gladiator for troll
+			SpriteX:         0,
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 12,
+			AnimationSpeed:  8,
+		},
 	},
 	EnemyTypeDragon: {
 		Name:      "Dragon",
@@ -96,6 +152,15 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Attack:    15,
 		Defense:   10,
 		MinLevel:  4,
+		Sprite: &EnemySpriteInfo{
+			SpriteSheet:     "demon", // Using demon sprite for dragon
+			SpriteX:         0,
+			SpriteY:         0,
+			Width:           32,
+			Height:          32,
+			AnimationFrames: 12,
+			AnimationSpeed:  8,
+		},
 	},
 }
 
@@ -135,6 +200,20 @@ func (em *EntityManager) CreateEnemy(enemyType EnemyType, x, y int) *Entity {
 		WithRenderable(def.Glyph, def.R, def.G, def.B, 255).
 		WithBlocksMovement(true).
 		WithDefaultAI()
+
+	// Add sprite if defined
+	if def.Sprite != nil {
+		enemy.WithSprite(
+			def.Sprite.SpriteSheet,
+			def.Sprite.SpriteX,
+			def.Sprite.SpriteY,
+			def.Sprite.Width,
+			def.Sprite.Height,
+		)
+		if def.Sprite.AnimationFrames > 1 {
+			enemy.WithAnimation(def.Sprite.AnimationFrames, def.Sprite.AnimationSpeed)
+		}
+	}
 
 	// Set home position for AI
 	if enemy.AI != nil {

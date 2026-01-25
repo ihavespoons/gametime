@@ -158,3 +158,59 @@ func TestEnemyStatsMatch(t *testing.T) {
 		})
 	}
 }
+
+func TestEnemySpriteInfo(t *testing.T) {
+	// Test that all enemies have sprite info defined
+	for enemyType, def := range EnemyDefinitions {
+		t.Run(def.Name+" has sprite", func(t *testing.T) {
+			require.NotNil(t, def.Sprite, "Enemy %s should have sprite info", def.Name)
+			assert.NotEmpty(t, def.Sprite.SpriteSheet, "Sprite sheet name should not be empty")
+			assert.Greater(t, def.Sprite.Width, 0, "Sprite width should be positive")
+			assert.Greater(t, def.Sprite.Height, 0, "Sprite height should be positive")
+			assert.GreaterOrEqual(t, def.Sprite.AnimationFrames, 1, "Animation frames should be at least 1")
+
+			// Verify that CreateEnemy adds sprite component
+			em := NewEntityManager()
+			enemy := em.CreateEnemy(enemyType, 0, 0)
+			require.NotNil(t, enemy.Sprite, "Enemy %s should have sprite component", def.Name)
+			assert.Equal(t, def.Sprite.SpriteSheet, enemy.Sprite.SpriteSheet)
+			assert.Equal(t, def.Sprite.Width, enemy.Sprite.Width)
+			assert.Equal(t, def.Sprite.Height, enemy.Sprite.Height)
+		})
+	}
+}
+
+func TestCreateEnemy_UnknownType(t *testing.T) {
+	em := NewEntityManager()
+
+	// Unknown enemy type (999) should default to Goblin
+	enemy := em.CreateEnemy(EnemyType(999), 5, 5)
+
+	require.NotNil(t, enemy)
+	goblinDef := EnemyDefinitions[EnemyTypeGoblin]
+	assert.Equal(t, goblinDef.Name, enemy.Name)
+	assert.Equal(t, goblinDef.MaxHealth, enemy.Stats.MaxHealth)
+}
+
+func TestEnemyAIDefaultBehavior(t *testing.T) {
+	em := NewEntityManager()
+
+	for enemyType, def := range EnemyDefinitions {
+		t.Run(def.Name+" has AI", func(t *testing.T) {
+			enemy := em.CreateEnemy(enemyType, 10, 10)
+
+			require.NotNil(t, enemy.AI, "Enemy %s should have AI component", def.Name)
+
+			// Default behavior is chase
+			assert.Equal(t, AIBehaviorChase, enemy.AI.Behavior)
+
+			// Home position should be set to spawn position
+			assert.Equal(t, 10, enemy.AI.HomeX)
+			assert.Equal(t, 10, enemy.AI.HomeY)
+
+			// Default detect and aggro ranges
+			assert.Equal(t, 8, enemy.AI.DetectRange)
+			assert.Equal(t, 6, enemy.AI.AggroRange)
+		})
+	}
+}

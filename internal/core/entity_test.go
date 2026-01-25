@@ -267,6 +267,7 @@ func TestEntity_WithAI(t *testing.T) {
 }
 
 func TestEntity_WithDefaultAI(t *testing.T) {
+<<<<<<< HEAD
 	entity := NewEntity(1, EntityTypeEnemy, "Guard").
 		WithPosition(5, 5).
 		WithDefaultAI()
@@ -275,6 +276,14 @@ func TestEntity_WithDefaultAI(t *testing.T) {
 	assert.Equal(t, AIBehaviorChase, entity.AI.Behavior)
 	assert.Equal(t, 5, entity.AI.HomeX)
 	assert.Equal(t, 5, entity.AI.HomeY)
+=======
+	entity := NewEntity(1, EntityTypeEnemy, "Guard").WithPosition(5, 10).WithDefaultAI()
+
+	assert.NotNil(t, entity.AI)
+	assert.Equal(t, AIBehaviorChase, entity.AI.Behavior) // Default behavior
+	assert.Equal(t, 5, entity.AI.HomeX)
+	assert.Equal(t, 10, entity.AI.HomeY)
+>>>>>>> origin/main
 }
 
 func TestEntity_WithItem(t *testing.T) {
@@ -310,7 +319,11 @@ func TestEntityManager_GetEntitiesWithAI(t *testing.T) {
 	em := NewEntityManager()
 	em.CreateEntity(EntityTypePlayer, "Player")
 	em.CreateEntity(EntityTypeEnemy, "Goblin1").WithDefaultAI()
+<<<<<<< HEAD
 	em.CreateEntity(EntityTypeEnemy, "Goblin2").WithDefaultAI()
+=======
+	em.CreateEntity(EntityTypeEnemy, "Goblin2").WithAI(NewAIComponent().WithBehavior(AIBehaviorWander))
+>>>>>>> origin/main
 	em.CreateEntity(EntityTypeItem, "Sword")
 
 	aiEntities := em.GetEntitiesWithAI()
