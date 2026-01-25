@@ -969,3 +969,255 @@ func TestCombatState_AdvancePhase_EnemyTurn(t *testing.T) {
 		assert.Equal(t, CombatPhaseExecution, cs.Phase)
 	})
 }
+
+// Edge case tests for combat damage calculations
+func TestCalculateDamage_BoundaryConditions(t *testing.T) {
+	t.Run("zero attack still deals minimum damage", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Weak").WithFullStats(100, 0, 0, 0)
+		defender := NewEntity(2, EntityTypeEnemy, "Enemy").WithStats(100, 0, 0)
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 1, damage) // Minimum damage is 1
+	})
+
+	t.Run("very high defense still allows minimum damage", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 0)
+		defender := NewEntity(2, EntityTypeEnemy, "Tank").WithStats(100, 0, 1000)
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 1, damage)
+	})
+
+	t.Run("equal attack and defense deals some damage", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 0)
+		defender := NewEntity(2, EntityTypeEnemy, "Enemy").WithStats(100, 0, 10)
+		// 10 + 10/2 - 10/2 = 10
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 10, damage)
+	})
+
+	t.Run("large strength bonus increases damage", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Strong").WithFullStats(100, 10, 0, 100)
+		defender := NewEntity(2, EntityTypeEnemy, "Enemy").WithStats(100, 0, 0)
+		// 10 + 100/2 - 0 = 60
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 60, damage)
+	})
+}
+
+// Edge case tests for CombatState operations
+func TestCombatState_EdgeCases(t *testing.T) {
+	t.Run("StartCombat with nil participants", func(t *testing.T) {
+		cs := NewCombatState()
+		cs.StartCombat([]*Entity{nil, nil})
+		assert.Len(t, cs.Combatants, 0)
+	})
+
+	t.Run("StartCombat with dead participants", func(t *testing.T) {
+		cs := NewCombatState()
+		dead := NewEntity(1, EntityTypeEnemy, "Dead").WithStats(100, 10, 5)
+		dead.Stats.Health = 0
+		alive := NewEntity(2, EntityTypePlayer, "Alive").WithStats(100, 10, 5)
+		cs.StartCombat([]*Entity{dead, alive})
+		assert.Len(t, cs.Combatants, 1)
+		assert.Equal(t, alive, cs.Combatants[0])
+	})
+
+	t.Run("GetRecentMessages with count larger than messages", func(t *testing.T) {
+		cs := NewCombatState()
+		cs.AddMessage("Message 1")
+		cs.AddMessage("Message 2")
+		messages := cs.GetRecentMessages(10)
+		assert.Len(t, messages, 2)
+	})
+
+	t.Run("GetRecentMessages with zero count", func(t *testing.T) {
+		cs := NewCombatState()
+		cs.AddMessage("Message 1")
+		messages := cs.GetRecentMessages(0)
+		assert.Len(t, messages, 0)
+	})
+
+	t.Run("AddMessage respects 50 message limit", func(t *testing.T) {
+		cs := NewCombatState()
+		for i := 0; i < 60; i++ {
+			cs.AddMessage(Itoa(i))
+		}
+		assert.Len(t, cs.Messages, 50)
+		// First message should be "10" (first 10 were trimmed)
+		assert.Equal(t, "10", cs.Messages[0])
+	})
+
+	t.Run("RemoveCombatant for non-existent combatant", func(t *testing.T) {
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		cs.StartCombat([]*Entity{player})
+		cs.RemoveCombatant(999) // Should not panic
+		assert.Len(t, cs.Combatants, 1)
+	})
+
+	t.Run("CheckCombatEnd with nil player", func(t *testing.T) {
+		cs := NewCombatState()
+		enemy := NewEntity(1, EntityTypeEnemy, "Enemy").WithStats(100, 10, 5)
+		cs.StartCombat([]*Entity{enemy})
+		ended := cs.CheckCombatEnd(nil)
+		assert.True(t, ended)
+		assert.Equal(t, CombatPhaseDefeat, cs.Phase)
+	})
+
+	t.Run("IsActive returns false for terminal phases", func(t *testing.T) {
+		cs := NewCombatState()
+
+		cs.Phase = CombatPhaseNone
+		assert.False(t, cs.IsActive())
+
+		cs.Phase = CombatPhaseVictory
+		assert.False(t, cs.IsActive())
+
+		cs.Phase = CombatPhaseDefeat
+		assert.False(t, cs.IsActive())
+
+		cs.Phase = CombatPhaseFlee
+		assert.False(t, cs.IsActive())
+	})
+
+	t.Run("IsActive returns true for active phases", func(t *testing.T) {
+		cs := NewCombatState()
+
+		cs.Phase = CombatPhasePlayerTurn
+		assert.True(t, cs.IsActive())
+
+		cs.Phase = CombatPhaseEnemyTurn
+		assert.True(t, cs.IsActive())
+
+		cs.Phase = CombatPhaseExecution
+		assert.True(t, cs.IsActive())
+	})
+
+	t.Run("GetLivingEnemies filters dead enemies", func(t *testing.T) {
+		cs := NewCombatState()
+		alive := NewEntity(1, EntityTypeEnemy, "Alive").WithStats(100, 10, 5)
+		dead := NewEntity(2, EntityTypeEnemy, "Dead").WithStats(100, 10, 5)
+		dead.Stats.Health = 0
+		cs.Combatants = []*Entity{alive, dead}
+		living := cs.GetLivingEnemies()
+		assert.Len(t, living, 1)
+		assert.Equal(t, alive, living[0])
+	})
+
+	t.Run("GetLivingEnemies excludes non-enemy types", func(t *testing.T) {
+		cs := NewCombatState()
+		enemy := NewEntity(1, EntityTypeEnemy, "Enemy").WithStats(100, 10, 5)
+		player := NewEntity(2, EntityTypePlayer, "Player").WithStats(100, 10, 5)
+		cs.Combatants = []*Entity{enemy, player}
+		living := cs.GetLivingEnemies()
+		assert.Len(t, living, 1)
+	})
+
+	t.Run("ClearDefending resets all defending flags", func(t *testing.T) {
+		cs := NewCombatState()
+		cs.SetDefending(1)
+		cs.SetDefending(2)
+		assert.True(t, cs.IsDefending(1))
+		assert.True(t, cs.IsDefending(2))
+		cs.ClearDefending()
+		assert.False(t, cs.IsDefending(1))
+		assert.False(t, cs.IsDefending(2))
+	})
+}
+
+// Edge case tests for ExecuteCombatAction
+func TestExecuteCombatAction_EdgeCases(t *testing.T) {
+	t.Run("nil action returns invalid message", func(t *testing.T) {
+		result := ExecuteCombatAction(nil, NewCombatState())
+		assert.Contains(t, result.Message, "Invalid")
+	})
+
+	t.Run("action with nil actor returns invalid message", func(t *testing.T) {
+		action := &CombatAction{Type: CombatActionAttack, Actor: nil}
+		result := ExecuteCombatAction(action, NewCombatState())
+		assert.Contains(t, result.Message, "Invalid")
+	})
+
+	t.Run("defend action without combat state", func(t *testing.T) {
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		action := NewCombatAction(CombatActionDefend, player)
+		result := ExecuteCombatAction(action, nil)
+		assert.Contains(t, result.Message, "defensive stance")
+	})
+
+	t.Run("wait action returns wait message", func(t *testing.T) {
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		action := NewCombatAction(CombatActionWait, player)
+		result := ExecuteCombatAction(action, NewCombatState())
+		assert.Contains(t, result.Message, "waits")
+	})
+
+	t.Run("use item with valid consumable", func(t *testing.T) {
+		player := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 10, 5).
+			WithInventory(10)
+		player.Stats.Health = 50
+
+		potion := NewEntity(2, EntityTypeItem, "Health Potion").
+			WithConsumable(ItemEffect{HealAmount: 25})
+		player.Inventory.AddItem(potion)
+
+		action := NewCombatAction(CombatActionUseItem, player).WithItem(potion)
+		result := ExecuteCombatAction(action, NewCombatState())
+		assert.Contains(t, result.Message, "uses Health Potion")
+		assert.Equal(t, 75, player.Stats.Health)
+	})
+}
+
+// Edge case tests for TotalExperienceForCombat
+func TestTotalExperienceForCombat_EdgeCases(t *testing.T) {
+	t.Run("empty enemy list returns zero", func(t *testing.T) {
+		xp := TotalExperienceForCombat([]*Entity{})
+		assert.Equal(t, 0, xp)
+	})
+
+	t.Run("single enemy returns correct XP", func(t *testing.T) {
+		enemy := NewEntity(1, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+		xp := TotalExperienceForCombat([]*Entity{enemy})
+		assert.Equal(t, 22, xp) // 10*1 + 8 + 4
+	})
+
+	t.Run("multiple enemies sums XP correctly", func(t *testing.T) {
+		enemy1 := NewEntity(1, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+		enemy2 := NewEntity(2, EntityTypeEnemy, "Orc").WithStats(80, 12, 6)
+		xp := TotalExperienceForCombat([]*Entity{enemy1, enemy2})
+		assert.Equal(t, 50, xp) // 22 + 28 (10*1 + 12 + 6)
+	})
+}
+
+// Edge case tests for CombatPhase.String
+func TestCombatPhase_String_EdgeCases(t *testing.T) {
+	t.Run("unknown phase returns Unknown", func(t *testing.T) {
+		unknownPhase := CombatPhase(999)
+		assert.Equal(t, "Unknown", unknownPhase.String())
+	})
+}
+
+// Edge case tests for Itoa
+func TestItoa_EdgeCases(t *testing.T) {
+	t.Run("single digit numbers", func(t *testing.T) {
+		assert.Equal(t, "0", Itoa(0))
+		assert.Equal(t, "1", Itoa(1))
+		assert.Equal(t, "9", Itoa(9))
+	})
+
+	t.Run("negative single digit", func(t *testing.T) {
+		assert.Equal(t, "-1", Itoa(-1))
+		assert.Equal(t, "-9", Itoa(-9))
+	})
+
+	t.Run("large numbers", func(t *testing.T) {
+		assert.Equal(t, "1000000", Itoa(1000000))
+		assert.Equal(t, "-1000000", Itoa(-1000000))
+	})
+
+	t.Run("boundary values", func(t *testing.T) {
+		assert.Equal(t, "10", Itoa(10))
+		assert.Equal(t, "100", Itoa(100))
+		assert.Equal(t, "-10", Itoa(-10))
+	})
+}

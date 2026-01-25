@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTileType_IsWalkable(t *testing.T) {
@@ -572,4 +573,337 @@ func TestLevel_ComputeFOV_PreservesExplored(t *testing.T) {
 	// New tiles should be visible and explored
 	assert.True(t, level.IsVisible(10, 7))
 	assert.True(t, level.IsExplored(10, 7))
+}
+
+// Edge case tests for TileType
+func TestTileType_EdgeCases(t *testing.T) {
+	t.Run("unknown tile type is not walkable", func(t *testing.T) {
+		unknownTile := TileType(999)
+		assert.False(t, unknownTile.IsWalkable())
+	})
+
+	t.Run("unknown tile type is not transparent", func(t *testing.T) {
+		unknownTile := TileType(999)
+		assert.False(t, unknownTile.IsTransparent())
+	})
+
+	t.Run("unknown tile type has space glyph", func(t *testing.T) {
+		unknownTile := TileType(999)
+		assert.Equal(t, ' ', unknownTile.Glyph())
+	})
+}
+
+// Edge case tests for Room
+func TestRoom_EdgeCases(t *testing.T) {
+	t.Run("minimum size room 1x1", func(t *testing.T) {
+		room := Room{X: 0, Y: 0, Width: 1, Height: 1}
+		center := room.Center()
+		assert.Equal(t, 0, center.X)
+		assert.Equal(t, 0, center.Y)
+	})
+
+	t.Run("room 2x2 center", func(t *testing.T) {
+		room := Room{X: 0, Y: 0, Width: 2, Height: 2}
+		center := room.Center()
+		assert.Equal(t, 1, center.X)
+		assert.Equal(t, 1, center.Y)
+	})
+
+	t.Run("odd dimension room center", func(t *testing.T) {
+		room := Room{X: 0, Y: 0, Width: 5, Height: 7}
+		center := room.Center()
+		assert.Equal(t, 2, center.X) // 0 + 5/2 = 2
+		assert.Equal(t, 3, center.Y) // 0 + 7/2 = 3
+	})
+
+	t.Run("Contains with 2x2 room returns false for all points", func(t *testing.T) {
+		// 2x2 room has no interior (all walls)
+		room := Room{X: 0, Y: 0, Width: 2, Height: 2}
+		assert.False(t, room.Contains(0, 0))
+		assert.False(t, room.Contains(0, 1))
+		assert.False(t, room.Contains(1, 0))
+		assert.False(t, room.Contains(1, 1))
+	})
+
+	t.Run("ContainsInclusive with 2x2 room returns true for all room points", func(t *testing.T) {
+		room := Room{X: 0, Y: 0, Width: 2, Height: 2}
+		assert.True(t, room.ContainsInclusive(0, 0))
+		assert.True(t, room.ContainsInclusive(0, 1))
+		assert.True(t, room.ContainsInclusive(1, 0))
+		assert.True(t, room.ContainsInclusive(1, 1))
+		assert.False(t, room.ContainsInclusive(2, 0))
+	})
+
+	t.Run("Intersects touching rooms", func(t *testing.T) {
+		room1 := Room{X: 0, Y: 0, Width: 5, Height: 5}
+		room2 := Room{X: 5, Y: 0, Width: 5, Height: 5}
+		assert.False(t, room1.Intersects(room2)) // Touching but not overlapping
+	})
+
+	t.Run("Intersects overlapping rooms", func(t *testing.T) {
+		room1 := Room{X: 0, Y: 0, Width: 5, Height: 5}
+		room2 := Room{X: 4, Y: 4, Width: 5, Height: 5}
+		assert.True(t, room1.Intersects(room2))
+	})
+
+	t.Run("IntersectsWithPadding touching rooms with padding", func(t *testing.T) {
+		room1 := Room{X: 0, Y: 0, Width: 5, Height: 5}
+		room2 := Room{X: 5, Y: 0, Width: 5, Height: 5}
+		assert.True(t, room1.IntersectsWithPadding(room2, 1))  // Padding makes them intersect
+		assert.False(t, room1.IntersectsWithPadding(room2, 0)) // No padding
+	})
+
+	t.Run("IntersectsWithPadding distant rooms", func(t *testing.T) {
+		room1 := Room{X: 0, Y: 0, Width: 5, Height: 5}
+		room2 := Room{X: 10, Y: 10, Width: 5, Height: 5}
+		assert.False(t, room1.IntersectsWithPadding(room2, 2))
+	})
+}
+
+// Edge case tests for Level
+func TestLevel_EdgeCases(t *testing.T) {
+	t.Run("NewLevel with zero dimensions", func(t *testing.T) {
+		level := NewLevel(0, 0, 0)
+		assert.Equal(t, 0, level.Width)
+		assert.Equal(t, 0, level.Height)
+	})
+
+	t.Run("GetTile out of bounds returns TileWall", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.Equal(t, TileWall, level.GetTile(-1, 0))
+		assert.Equal(t, TileWall, level.GetTile(0, -1))
+		assert.Equal(t, TileWall, level.GetTile(10, 0))
+		assert.Equal(t, TileWall, level.GetTile(0, 10))
+		assert.Equal(t, TileWall, level.GetTile(100, 100))
+	})
+
+	t.Run("SetTile out of bounds does nothing", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		level.SetTile(-1, 0, TileFloor)  // Should not panic
+		level.SetTile(10, 10, TileFloor) // Should not panic
+		// Original state preserved
+		assert.Equal(t, TileWall, level.GetTile(0, 0))
+	})
+
+	t.Run("InBounds boundary checks", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.True(t, level.InBounds(0, 0))
+		assert.True(t, level.InBounds(9, 9))
+		assert.False(t, level.InBounds(-1, 0))
+		assert.False(t, level.InBounds(0, -1))
+		assert.False(t, level.InBounds(10, 0))
+		assert.False(t, level.InBounds(0, 10))
+	})
+
+	t.Run("IsWalkable for out of bounds returns false", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.False(t, level.IsWalkable(-1, 0))
+		assert.False(t, level.IsWalkable(0, -1))
+		assert.False(t, level.IsWalkable(10, 0))
+		assert.False(t, level.IsWalkable(0, 10))
+	})
+
+	t.Run("IsOpaque for out of bounds returns true", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.True(t, level.IsOpaque(-1, 0))
+		assert.True(t, level.IsOpaque(100, 100))
+	})
+
+	t.Run("IsVisible for out of bounds returns false", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.False(t, level.IsVisible(-1, 0))
+		assert.False(t, level.IsVisible(100, 100))
+	})
+
+	t.Run("IsExplored for out of bounds returns false", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		assert.False(t, level.IsExplored(-1, 0))
+		assert.False(t, level.IsExplored(100, 100))
+	})
+
+	t.Run("SetVisible for out of bounds does nothing", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		level.SetVisible(-1, 0)  // Should not panic
+		level.SetVisible(10, 10) // Should not panic
+	})
+
+	t.Run("GetSpawnPoint with no rooms and no stairs", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		spawn := level.GetSpawnPoint()
+		assert.Nil(t, spawn)
+	})
+
+	t.Run("GetSpawnPoint prefers stairs over room center", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		level.CarveRoom(Room{X: 0, Y: 0, Width: 5, Height: 5})
+		stairsUp := Point{X: 8, Y: 8}
+		level.StairsUp = &stairsUp
+		spawn := level.GetSpawnPoint()
+		require.NotNil(t, spawn)
+		assert.Equal(t, 8, spawn.X)
+		assert.Equal(t, 8, spawn.Y)
+	})
+
+	t.Run("CarveRoom with minimum valid room", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		room := Room{X: 2, Y: 2, Width: 3, Height: 3}
+		level.CarveRoom(room)
+		assert.Len(t, level.Rooms, 1)
+		// Only center should be floor (3x3 with walls leaves 1x1 interior)
+		assert.Equal(t, TileFloor, level.GetTile(3, 3))
+	})
+
+	t.Run("CarveCorridor same start and end", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		start := Point{X: 5, Y: 5}
+		corridor := level.CarveCorridor(start, start)
+		assert.Equal(t, TileCorridor, level.GetTile(5, 5))
+		assert.Len(t, corridor.Points, 1)
+	})
+
+	t.Run("CarveCorridor horizontal line", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		start := Point{X: 2, Y: 5}
+		end := Point{X: 7, Y: 5}
+		corridor := level.CarveCorridor(start, end)
+		// All points along corridor should be TileCorridor
+		for x := 2; x <= 7; x++ {
+			assert.Equal(t, TileCorridor, level.GetTile(x, 5))
+		}
+		assert.Len(t, corridor.Points, 6)
+	})
+
+	t.Run("CarveCorridor vertical line", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		start := Point{X: 5, Y: 2}
+		end := Point{X: 5, Y: 7}
+		corridor := level.CarveCorridor(start, end)
+		for y := 2; y <= 7; y++ {
+			assert.Equal(t, TileCorridor, level.GetTile(5, y))
+		}
+		assert.Len(t, corridor.Points, 6)
+	})
+
+	t.Run("CarveCorridor L-shaped path", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		start := Point{X: 2, Y: 2}
+		end := Point{X: 7, Y: 7}
+		level.CarveCorridor(start, end)
+		// Should have corridor along horizontal then vertical
+		for x := 2; x <= 7; x++ {
+			assert.Equal(t, TileCorridor, level.GetTile(x, 2))
+		}
+		for y := 2; y <= 7; y++ {
+			assert.Equal(t, TileCorridor, level.GetTile(7, y))
+		}
+	})
+
+	t.Run("ComputeFOV with zero radius", func(t *testing.T) {
+		level := NewLevel(10, 10, 0)
+		level.SetTile(5, 5, TileFloor)
+		level.ComputeFOV(5, 5, 0)
+		// Only origin should be visible
+		assert.True(t, level.IsVisible(5, 5))
+		// Adjacent should not be visible
+		assert.False(t, level.IsVisible(5, 4))
+		assert.False(t, level.IsVisible(4, 5))
+	})
+}
+
+// Edge case tests for Dungeon
+func TestDungeon_EdgeCases(t *testing.T) {
+	t.Run("NewDungeon with zero levels", func(t *testing.T) {
+		dungeon := NewDungeon(0)
+		assert.NotNil(t, dungeon)
+		assert.Equal(t, 0, dungeon.CurrentLevel)
+		assert.Len(t, dungeon.Levels, 0)
+	})
+
+	t.Run("GetCurrentLevel with no levels returns nil", func(t *testing.T) {
+		dungeon := NewDungeon(0)
+		assert.Nil(t, dungeon.GetCurrentLevel())
+	})
+
+	t.Run("GetCurrentLevel with negative index returns nil", func(t *testing.T) {
+		dungeon := NewDungeon(1)
+		dungeon.CurrentLevel = -1
+		assert.Nil(t, dungeon.GetCurrentLevel())
+	})
+
+	t.Run("GetCurrentLevel with index beyond levels returns nil", func(t *testing.T) {
+		dungeon := NewDungeon(1)
+		dungeon.AddLevel(NewLevel(10, 10, 0))
+		dungeon.CurrentLevel = 5
+		assert.Nil(t, dungeon.GetCurrentLevel())
+	})
+
+	t.Run("GoDown at last level returns false", func(t *testing.T) {
+		dungeon := NewDungeon(2)
+		dungeon.AddLevel(NewLevel(10, 10, 0))
+		dungeon.AddLevel(NewLevel(10, 10, 1))
+		dungeon.CurrentLevel = 1
+		assert.False(t, dungeon.GoDown())
+		assert.Equal(t, 1, dungeon.CurrentLevel)
+	})
+
+	t.Run("GoUp at first level returns false", func(t *testing.T) {
+		dungeon := NewDungeon(2)
+		dungeon.AddLevel(NewLevel(10, 10, 0))
+		dungeon.AddLevel(NewLevel(10, 10, 1))
+		dungeon.CurrentLevel = 0
+		assert.False(t, dungeon.GoUp())
+		assert.Equal(t, 0, dungeon.CurrentLevel)
+	})
+
+	t.Run("GoDown then GoUp returns to same level", func(t *testing.T) {
+		dungeon := NewDungeon(3)
+		dungeon.AddLevel(NewLevel(10, 10, 0))
+		dungeon.AddLevel(NewLevel(10, 10, 1))
+		dungeon.AddLevel(NewLevel(10, 10, 2))
+
+		assert.Equal(t, 0, dungeon.CurrentLevel)
+		assert.True(t, dungeon.GoDown())
+		assert.Equal(t, 1, dungeon.CurrentLevel)
+		assert.True(t, dungeon.GoUp())
+		assert.Equal(t, 0, dungeon.CurrentLevel)
+	})
+}
+
+// Edge case tests for GetRandomFloorTile
+func TestLevel_GetRandomFloorTile_EdgeCases(t *testing.T) {
+	t.Run("no floor tiles returns nil", func(t *testing.T) {
+		level := NewLevel(5, 5, 0)
+		rng := &mockRNG{value: 0}
+		tile := level.GetRandomFloorTile(rng)
+		assert.Nil(t, tile)
+	})
+
+	t.Run("single floor tile always returns that tile", func(t *testing.T) {
+		level := NewLevel(5, 5, 0)
+		level.SetTile(2, 2, TileFloor)
+		rng := &mockRNG{value: 0}
+		tile := level.GetRandomFloorTile(rng)
+		require.NotNil(t, tile)
+		assert.Equal(t, 2, tile.X)
+		assert.Equal(t, 2, tile.Y)
+	})
+
+	t.Run("multiple floor tiles uses RNG", func(t *testing.T) {
+		level := NewLevel(5, 5, 0)
+		level.SetTile(1, 1, TileFloor)
+		level.SetTile(3, 3, TileFloor)
+		rng := &mockRNG{value: 1}
+		tile := level.GetRandomFloorTile(rng)
+		require.NotNil(t, tile)
+		// Second floor tile found (depends on iteration order)
+		assert.True(t, (tile.X == 1 && tile.Y == 1) || (tile.X == 3 && tile.Y == 3))
+	})
+
+	t.Run("corridor tiles are not returned as floor tiles", func(t *testing.T) {
+		level := NewLevel(5, 5, 0)
+		level.SetTile(2, 2, TileCorridor)
+		rng := &mockRNG{value: 0}
+		tile := level.GetRandomFloorTile(rng)
+		assert.Nil(t, tile) // TileCorridor is not TileFloor
+	})
 }
