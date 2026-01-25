@@ -386,3 +386,272 @@ func TestGenerator_LevelHasSpawnPoint(t *testing.T) {
 	assert.True(t, level.IsWalkable(spawn.X, spawn.Y) || level.GetTile(spawn.X, spawn.Y) == TileStairsUp,
 		"Spawn point should be walkable or on stairs")
 }
+
+func TestBSPGenerator_AllFloorTilesAccessible(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewBSPGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	// Find a starting floor tile
+	var startX, startY int
+	found := false
+	for y := 0; y < level.Height && !found; y++ {
+		for x := 0; x < level.Width && !found; x++ {
+			if level.GetTile(x, y).IsWalkable() {
+				startX, startY = x, y
+				found = true
+			}
+		}
+	}
+
+	if !found {
+		t.Skip("No walkable tiles found")
+		return
+	}
+
+	// Flood fill from starting point
+	visited := make(map[Point]bool)
+	queue := []Point{{X: startX, Y: startY}}
+	visited[Point{X: startX, Y: startY}] = true
+
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+
+		// Check all 4 directions
+		dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+		for _, d := range dirs {
+			next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+			if !visited[next] && level.IsWalkable(next.X, next.Y) {
+				visited[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+
+	// Count total walkable tiles
+	totalWalkable := 0
+	for y := 0; y < level.Height; y++ {
+		for x := 0; x < level.Width; x++ {
+			if level.IsWalkable(x, y) {
+				totalWalkable++
+			}
+		}
+	}
+
+	// All walkable tiles should be accessible
+	assert.Equal(t, totalWalkable, len(visited), "All walkable tiles should be connected in BSP-generated level")
+}
+
+func TestBSPGenerator_RoomsConnected(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewBSPGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	// Should have corridors connecting rooms
+	if len(level.Rooms) > 1 {
+		assert.GreaterOrEqual(t, len(level.Corridors), 1,
+			"BSP generator should create corridors to connect rooms")
+	}
+}
+
+func TestGenerator_CorridorHasValidPoints(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.MaxRooms = 5
+	gen := NewGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	for i, corridor := range level.Corridors {
+		assert.Greater(t, len(corridor.Points), 0, "Corridor %d should have points", i)
+		for j, point := range corridor.Points {
+			assert.True(t, level.InBounds(point.X, point.Y),
+				"Corridor %d point %d should be in bounds", i, j)
+			tile := level.GetTile(point.X, point.Y)
+			assert.True(t, tile.IsWalkable(),
+				"Corridor %d point %d should be walkable, got %v", i, j, tile)
+		}
+	}
+}
+
+func TestBSPGenerator_CorridorHasValidPoints(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewBSPGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	for i, corridor := range level.Corridors {
+		assert.Greater(t, len(corridor.Points), 0, "Corridor %d should have points", i)
+		for j, point := range corridor.Points {
+			assert.True(t, level.InBounds(point.X, point.Y),
+				"Corridor %d point %d should be in bounds", i, j)
+			tile := level.GetTile(point.X, point.Y)
+			assert.True(t, tile.IsWalkable(),
+				"Corridor %d point %d should be walkable, got %v", i, j, tile)
+		}
+	}
+}
+
+func TestGenerator_AllRoomsReachable(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.MaxRooms = 8
+	gen := NewGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	if len(level.Rooms) < 2 {
+		t.Skip("Need at least 2 rooms to test connectivity")
+		return
+	}
+
+	// Start flood fill from center of first room
+	startRoom := level.Rooms[0]
+	startCenter := startRoom.Center()
+
+	visited := make(map[Point]bool)
+	queue := []Point{startCenter}
+	visited[startCenter] = true
+
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+
+		dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+		for _, d := range dirs {
+			next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+			if !visited[next] && level.IsWalkable(next.X, next.Y) {
+				visited[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+
+	// Check that we can reach the center of every room
+	for i, room := range level.Rooms {
+		center := room.Center()
+		assert.True(t, visited[center], "Room %d center should be reachable from room 0", i)
+	}
+}
+
+func TestBSPGenerator_AllRoomsReachable(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewBSPGenerator(cfg, 12345)
+
+	level := gen.GenerateLevel(0)
+
+	if len(level.Rooms) < 2 {
+		t.Skip("Need at least 2 rooms to test connectivity")
+		return
+	}
+
+	// Start flood fill from center of first room
+	startRoom := level.Rooms[0]
+	startCenter := startRoom.Center()
+
+	visited := make(map[Point]bool)
+	queue := []Point{startCenter}
+	visited[startCenter] = true
+
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+
+		dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+		for _, d := range dirs {
+			next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+			if !visited[next] && level.IsWalkable(next.X, next.Y) {
+				visited[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+
+	// Check that we can reach the center of every room
+	for i, room := range level.Rooms {
+		center := room.Center()
+		assert.True(t, visited[center], "Room %d center should be reachable from room 0", i)
+	}
+}
+
+func TestGenerator_MultipleSeeds_AllConnected(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.MaxRooms = 8
+
+	// Test connectivity with multiple seeds
+	for seed := int64(0); seed < 10; seed++ {
+		gen := NewGenerator(cfg, seed)
+		level := gen.GenerateLevel(0)
+
+		if len(level.Rooms) < 2 {
+			continue
+		}
+
+		// Flood fill from first room center
+		startCenter := level.Rooms[0].Center()
+		visited := make(map[Point]bool)
+		queue := []Point{startCenter}
+		visited[startCenter] = true
+
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+
+			dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+			for _, d := range dirs {
+				next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+				if !visited[next] && level.IsWalkable(next.X, next.Y) {
+					visited[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+
+		// Verify all rooms reachable
+		for i, room := range level.Rooms {
+			center := room.Center()
+			assert.True(t, visited[center], "Seed %d: Room %d should be reachable", seed, i)
+		}
+	}
+}
+
+func TestBSPGenerator_MultipleSeeds_AllConnected(t *testing.T) {
+	cfg := DefaultConfig()
+
+	// Test connectivity with multiple seeds
+	for seed := int64(0); seed < 10; seed++ {
+		gen := NewBSPGenerator(cfg, seed)
+		level := gen.GenerateLevel(0)
+
+		if len(level.Rooms) < 2 {
+			continue
+		}
+
+		// Flood fill from first room center
+		startCenter := level.Rooms[0].Center()
+		visited := make(map[Point]bool)
+		queue := []Point{startCenter}
+		visited[startCenter] = true
+
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+
+			dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+			for _, d := range dirs {
+				next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+				if !visited[next] && level.IsWalkable(next.X, next.Y) {
+					visited[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+
+		// Verify all rooms reachable
+		for i, room := range level.Rooms {
+			center := room.Center()
+			assert.True(t, visited[center], "Seed %d: Room %d should be reachable", seed, i)
+		}
+	}
+}
