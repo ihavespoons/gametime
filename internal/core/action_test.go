@@ -91,3 +91,34 @@ func TestIsMovementAction(t *testing.T) {
 		})
 	}
 }
+
+func TestIsCombatAction(t *testing.T) {
+	tests := []struct {
+		name     string
+		action   Action
+		expected bool
+	}{
+		{"attack", ActionAttack, true},
+		{"defend", ActionDefend, true},
+		{"flee", ActionFlee, true},
+		{"special", ActionSpecial, true},
+		{"none", ActionNone, false},
+		{"move up", ActionMoveUp, false},
+		{"move down", ActionMoveDown, false},
+		{"confirm", ActionConfirm, false},
+		{"cancel", ActionCancel, false},
+		{"pause", ActionPause, false},
+		{"inventory", ActionInventory, false},
+		{"pickup", ActionPickup, false},
+		{"use item", ActionUseItem, false},
+		{"drop item", ActionDropItem, false},
+		{"equip item", ActionEquipItem, false},
+		{"wait", ActionWait, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, IsCombatAction(tt.action))
+		})
+	}
+}

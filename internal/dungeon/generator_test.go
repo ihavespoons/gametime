@@ -386,3 +386,128 @@ func TestGenerator_LevelHasSpawnPoint(t *testing.T) {
 	assert.True(t, level.IsWalkable(spawn.X, spawn.Y) || level.GetTile(spawn.X, spawn.Y) == TileStairsUp,
 		"Spawn point should be walkable or on stairs")
 }
+
+func TestGenerator_placeStairsUp_FallbackToFirstRoom(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	// Create a level with rooms
+	level := gen.GenerateLevel(0)
+
+	// Create a "previous level" with no stairs down (nil)
+	prevLevel := NewLevel(cfg.Width, cfg.Height, 0)
+	prevLevel.Rooms = level.Rooms
+	prevLevel.StairsDown = nil
+
+	// Clear the current level's stairs
+	level.StairsUp = nil
+
+	// Call placeStairsUp - should fallback to first room
+	gen.placeStairsUp(level, prevLevel)
+
+	assert.NotNil(t, level.StairsUp, "Should have placed stairs up")
+	// Stairs should be at first room center
+	if len(level.Rooms) > 0 {
+		center := level.Rooms[0].Center()
+		assert.Equal(t, center.X, level.StairsUp.X)
+		assert.Equal(t, center.Y, level.StairsUp.Y)
+	}
+}
+
+func TestGenerator_placeStairsDown_SingleRoom(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	// Create a level with only one room
+	level := NewLevel(cfg.Width, cfg.Height, 0)
+	room := Room{X: 5, Y: 5, Width: 5, Height: 5}
+	level.Rooms = []Room{room}
+
+	// Carve the room
+	for y := room.Y; y < room.Y+room.Height; y++ {
+		for x := room.X; x < room.X+room.Width; x++ {
+			level.SetTile(x, y, TileFloor)
+		}
+	}
+
+	// Place stairs up at room center first
+	center := room.Center()
+	level.StairsUp = &center
+	level.SetTile(center.X, center.Y, TileStairsUp)
+
+	gen.placeStairsDown(level)
+
+	assert.NotNil(t, level.StairsDown, "Should have placed stairs down")
+	// Stairs down should be offset from stairs up
+	assert.NotEqual(t, level.StairsUp.X, level.StairsDown.X, "Stairs down should be offset")
+}
+
+func TestGenerator_placeStairsDown_NoRooms(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	// Create a level with no rooms
+	level := NewLevel(cfg.Width, cfg.Height, 0)
+	level.Rooms = []Room{}
+
+	gen.placeStairsDown(level)
+
+	// Should not crash and stairs should remain nil
+	assert.Nil(t, level.StairsDown, "Should not place stairs down when no rooms")
+}
+
+func TestGenerator_findNearestFloor(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	t.Run("target is floor tile", func(t *testing.T) {
+		level := NewLevel(cfg.Width, cfg.Height, 0)
+		level.SetTile(5, 5, TileFloor)
+
+		target := Point{X: 5, Y: 5}
+		result := gen.findNearestFloor(level, target)
+
+		require.NotNil(t, result)
+		assert.Equal(t, 5, result.X)
+		assert.Equal(t, 5, result.Y)
+	})
+
+	t.Run("finds nearest floor when target is wall", func(t *testing.T) {
+		level := NewLevel(cfg.Width, cfg.Height, 0)
+		// All walls except one floor tile nearby
+		level.SetTile(7, 5, TileFloor)
+
+		target := Point{X: 5, Y: 5}
+		result := gen.findNearestFloor(level, target)
+
+		require.NotNil(t, result)
+		assert.Equal(t, 7, result.X)
+		assert.Equal(t, 5, result.Y)
+	})
+
+	t.Run("returns nil when no floor tiles", func(t *testing.T) {
+		level := NewLevel(cfg.Width, cfg.Height, 0)
+		// All walls
+
+		target := Point{X: 5, Y: 5}
+		result := gen.findNearestFloor(level, target)
+
+		assert.Nil(t, result)
+	})
+}
+
+func TestGenerator_abs(t *testing.T) {
+	tests := []struct {
+		input    int
+		expected int
+	}{
+		{5, 5},
+		{-5, 5},
+		{0, 0},
+		{-100, 100},
+	}
+
+	for _, tt := range tests {
+		assert.Equal(t, tt.expected, abs(tt.input))
+	}
+}

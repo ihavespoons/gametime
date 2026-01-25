@@ -128,3 +128,18 @@ func TestAssertNoPanic(t *testing.T) {
 		AssertNoPanic(t, safe, "should not panic")
 	})
 }
+
+func TestAssertInRange(t *testing.T) {
+	t.Run("value within range passes", func(t *testing.T) {
+		// This test just verifies AssertInRange doesn't fail for valid values
+		AssertInRange(t, 5, 0, 10, "test value")
+	})
+
+	t.Run("value at min boundary passes", func(t *testing.T) {
+		AssertInRange(t, 0, 0, 10, "min boundary")
+	})
+
+	t.Run("value at max boundary passes", func(t *testing.T) {
+		AssertInRange(t, 10, 0, 10, "max boundary")
+	})
+}
