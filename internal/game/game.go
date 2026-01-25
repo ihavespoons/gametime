@@ -259,6 +259,10 @@ func (g *Game) updatePlaying(action core.Action) {
 		g.handleEquipItem()
 	case action == core.ActionWait:
 		g.handleWait()
+	case action == core.ActionUseStairsUp:
+		g.handleUseStairsUp()
+	case action == core.ActionUseStairsDown:
+		g.handleUseStairsDown()
 	}
 }
 
@@ -1085,7 +1089,7 @@ func (g *Game) dropEnemyLoot(enemy *core.Entity) {
 	}
 }
 
-// checkStairs checks if the player is on stairs and handles level transitions
+// checkStairs checks if the player is on stairs and shows a hint message
 func (g *Game) checkStairs() {
 	if g.Dungeon == nil || g.Player == nil || g.Player.Position == nil {
 		return
@@ -1097,29 +1101,76 @@ func (g *Game) checkStairs() {
 	}
 
 	tile := level.GetTile(g.Player.Position.X, g.Player.Position.Y)
-	previousDepth := level.Depth
 
 	switch tile {
 	case dungeon.TileStairsDown:
-		if g.Dungeon.GoDown() {
-			g.State.AddMessage("You descend deeper into the dungeon...")
-			newLevel := g.Dungeon.GetCurrentLevel()
-			if newLevel != nil && newLevel.StairsUp != nil {
-				g.Player.Position.X = newLevel.StairsUp.X
-				g.Player.Position.Y = newLevel.StairsUp.Y
-			}
-			// Spawn enemies if entering a new level for the first time
-			g.onLevelChange(previousDepth, newLevel.Depth)
-		}
+		g.State.AddMessage("You see stairs going down. Press > to descend.")
 	case dungeon.TileStairsUp:
-		if g.Dungeon.GoUp() {
-			g.State.AddMessage("You ascend to the level above...")
-			newLevel := g.Dungeon.GetCurrentLevel()
-			if newLevel != nil && newLevel.StairsDown != nil {
-				g.Player.Position.X = newLevel.StairsDown.X
-				g.Player.Position.Y = newLevel.StairsDown.Y
-			}
+		g.State.AddMessage("You see stairs going up. Press < to ascend.")
+	}
+}
+
+// handleUseStairsDown handles the player using stairs to descend
+func (g *Game) handleUseStairsDown() {
+	if g.Dungeon == nil || g.Player == nil || g.Player.Position == nil {
+		return
+	}
+
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+
+	tile := level.GetTile(g.Player.Position.X, g.Player.Position.Y)
+	if tile != dungeon.TileStairsDown {
+		g.State.AddMessage("There are no stairs going down here.")
+		return
+	}
+
+	previousDepth := level.Depth
+	if g.Dungeon.GoDown() {
+		g.State.AddMessage("You descend deeper into the dungeon...")
+		newLevel := g.Dungeon.GetCurrentLevel()
+		if newLevel != nil && newLevel.StairsUp != nil {
+			g.Player.Position.X = newLevel.StairsUp.X
+			g.Player.Position.Y = newLevel.StairsUp.Y
 		}
+		// Spawn enemies if entering a new level for the first time
+		g.onLevelChange(previousDepth, newLevel.Depth)
+		g.ProcessTurn()
+	} else {
+		g.State.AddMessage("You cannot descend any further.")
+	}
+}
+
+// handleUseStairsUp handles the player using stairs to ascend
+func (g *Game) handleUseStairsUp() {
+	if g.Dungeon == nil || g.Player == nil || g.Player.Position == nil {
+		return
+	}
+
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+
+	tile := level.GetTile(g.Player.Position.X, g.Player.Position.Y)
+	if tile != dungeon.TileStairsUp {
+		g.State.AddMessage("There are no stairs going up here.")
+		return
+	}
+
+	if g.Dungeon.GoUp() {
+		g.State.AddMessage("You ascend to the level above...")
+		newLevel := g.Dungeon.GetCurrentLevel()
+		if newLevel != nil && newLevel.StairsDown != nil {
+			g.Player.Position.X = newLevel.StairsDown.X
+			g.Player.Position.Y = newLevel.StairsDown.Y
+		}
+		g.UpdateFOV()
+		g.ProcessTurn()
+	} else {
+		g.State.AddMessage("You cannot ascend any further.")
 	}
 }
 

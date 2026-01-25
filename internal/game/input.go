@@ -64,6 +64,8 @@ func (ih *InputHandler) Update() {
 		ebiten.KeyF, ebiten.KeyR, ebiten.KeyX,
 		// UI navigation keys
 		ebiten.KeyTab,
+		// Stairs keys (< and > require Shift)
+		ebiten.KeyComma, ebiten.KeyShift,
 	}
 	for _, key := range keys {
 		ih.prevKeys[key] = ebiten.IsKeyPressed(key)
@@ -214,6 +216,17 @@ func (ih *InputHandler) GetAction() core.Action {
 	// Flee (X key - for "exit")
 	if ih.IsKeyJustPressed(ebiten.KeyX) {
 		return core.ActionFlee
+	}
+
+	// Stair usage - < (Shift+Comma) for up, > (Shift+Period) for down
+	// Traditional roguelike convention
+	if ebiten.IsKeyPressed(ebiten.KeyShift) {
+		if ih.IsKeyJustPressed(ebiten.KeyComma) {
+			return core.ActionUseStairsUp
+		}
+		if ih.IsKeyJustPressed(ebiten.KeyPeriod) {
+			return core.ActionUseStairsDown
+		}
 	}
 
 	return core.ActionNone

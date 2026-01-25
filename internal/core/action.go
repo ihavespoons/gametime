@@ -25,6 +25,9 @@ const (
 	ActionDefend  // Defend in combat
 	ActionFlee    // Flee from combat
 	ActionSpecial // Use special ability
+	// Stair interaction
+	ActionUseStairsUp   // Use stairs to go up (<)
+	ActionUseStairsDown // Use stairs to go down (>)
 )
 
 // Direction represents a cardinal direction.

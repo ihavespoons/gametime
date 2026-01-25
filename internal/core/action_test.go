@@ -119,6 +119,8 @@ func TestIsCombatAction(t *testing.T) {
 		{"drop item is not combat action", ActionDropItem, false},
 		{"equip item is not combat action", ActionEquipItem, false},
 		{"wait is not combat action", ActionWait, false},
+		{"stairs up is not combat action", ActionUseStairsUp, false},
+		{"stairs down is not combat action", ActionUseStairsDown, false},
 	}
 
 	for _, tt := range tests {
@@ -130,4 +132,22 @@ func TestIsCombatAction(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func TestStairActions(t *testing.T) {
+	// Verify stair actions are distinct and not movement actions
+	t.Run("stairs up is not movement action", func(t *testing.T) {
+		assert.False(t, IsMovementAction(ActionUseStairsUp))
+	})
+
+	t.Run("stairs down is not movement action", func(t *testing.T) {
+		assert.False(t, IsMovementAction(ActionUseStairsDown))
+	})
+
+	t.Run("stair actions have expected values", func(t *testing.T) {
+		// Verify actions exist and are different
+		assert.NotEqual(t, ActionUseStairsUp, ActionUseStairsDown)
+		assert.NotEqual(t, ActionUseStairsUp, ActionNone)
+		assert.NotEqual(t, ActionUseStairsDown, ActionNone)
+	})
 }
