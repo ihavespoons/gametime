@@ -625,3 +625,317 @@ func TestAttackWithModifiers_AndEquipment(t *testing.T) {
 		assert.True(t, result.WasBlocked)
 	})
 }
+
+func TestCombatState_GetCurrentActor(t *testing.T) {
+	t.Run("returns current entity from turn order", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 8, 4)
+		cs.StartCombat([]*Entity{player, enemy})
+
+		// Act
+		current := cs.GetCurrentActor()
+
+		// Assert
+		assert.NotNil(t, current)
+	})
+
+	t.Run("returns nil when turn order is empty", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+
+		// Act
+		current := cs.GetCurrentActor()
+
+		// Assert
+		assert.Nil(t, current)
+	})
+}
+
+func TestCombatState_AddMessage_Truncation(t *testing.T) {
+	t.Run("truncates messages beyond 50", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+
+		// Act - Add 55 messages
+		for i := 0; i < 55; i++ {
+			cs.AddMessage(Itoa(i))
+		}
+
+		// Assert - Only last 50 messages kept
+		assert.Equal(t, 50, len(cs.Messages))
+		assert.Equal(t, "5", cs.Messages[0])  // First message should be "5"
+		assert.Equal(t, "54", cs.Messages[49]) // Last message should be "54"
+	})
+}
+
+func TestCombatState_GetRecentMessages_AllMessages(t *testing.T) {
+	t.Run("returns all messages when count exceeds message count", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		cs.AddMessage("Message 1")
+		cs.AddMessage("Message 2")
+		cs.AddMessage("Message 3")
+
+		// Act
+		recent := cs.GetRecentMessages(10)
+
+		// Assert
+		assert.Equal(t, 3, len(recent))
+		assert.Equal(t, "Message 1", recent[0])
+		assert.Equal(t, "Message 3", recent[2])
+	})
+
+	t.Run("returns exact count when count equals message count", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		cs.AddMessage("Message 1")
+		cs.AddMessage("Message 2")
+
+		// Act
+		recent := cs.GetRecentMessages(2)
+
+		// Assert
+		assert.Equal(t, 2, len(recent))
+	})
+}
+
+func TestCombatPhase_String_Unknown(t *testing.T) {
+	t.Run("unknown phase returns Unknown string", func(t *testing.T) {
+		// Arrange
+		unknownPhase := CombatPhase(999)
+
+		// Act
+		result := unknownPhase.String()
+
+		// Assert
+		assert.Equal(t, "Unknown", result)
+	})
+}
+
+func TestAttackWithModifiers_InvalidCombatants(t *testing.T) {
+	t.Run("returns invalid message for nil attacker stats", func(t *testing.T) {
+		// Arrange
+		attacker := NewEntity(1, EntityTypePlayer, "Hero") // No stats
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(100, 5, 5)
+
+		// Act
+		result := AttackWithModifiers(attacker, defender, false)
+
+		// Assert
+		assert.Equal(t, 0, result.Damage)
+		assert.Contains(t, result.Message, "Invalid")
+	})
+
+	t.Run("returns invalid message for nil defender stats", func(t *testing.T) {
+		// Arrange
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin") // No stats
+
+		// Act
+		result := AttackWithModifiers(attacker, defender, false)
+
+		// Assert
+		assert.Equal(t, 0, result.Damage)
+		assert.Contains(t, result.Message, "Invalid")
+	})
+
+	t.Run("returns message for dead attacker", func(t *testing.T) {
+		// Arrange
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		attacker.Stats.Health = 0
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(100, 5, 5)
+
+		// Act
+		result := AttackWithModifiers(attacker, defender, false)
+
+		// Assert
+		assert.Equal(t, 0, result.Damage)
+		assert.Contains(t, result.Message, "cannot attack")
+	})
+
+	t.Run("returns message for dead defender", func(t *testing.T) {
+		// Arrange
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(100, 5, 5)
+		defender.Stats.Health = 0
+
+		// Act
+		result := AttackWithModifiers(attacker, defender, false)
+
+		// Assert
+		assert.Equal(t, 0, result.Damage)
+		assert.Contains(t, result.Message, "already dead")
+	})
+}
+
+func TestAttackWithModifiers_KillWithDefending(t *testing.T) {
+	t.Run("kill message includes blocked when defending", func(t *testing.T) {
+		// Arrange
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 50, 5)
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(5, 5, 4)
+
+		// Act
+		result := AttackWithModifiers(attacker, defender, true)
+
+		// Assert
+		assert.True(t, result.DefenderDied)
+		assert.True(t, result.WasBlocked)
+		assert.Contains(t, result.Message, "blocked")
+		assert.Contains(t, result.Message, "killing")
+	})
+}
+
+func TestExecuteCombatAction_FleeAction(t *testing.T) {
+	t.Run("flee action returns flee message", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		action := NewCombatAction(CombatActionFlee, player)
+
+		// Act
+		result := ExecuteCombatAction(action, cs)
+
+		// Assert
+		assert.Contains(t, result.Message, "flee")
+	})
+}
+
+func TestExecuteCombatAction_UseItem(t *testing.T) {
+	t.Run("use item action with invalid item returns failure message", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		item := NewEntity(2, EntityTypeItem, "Potion")
+		action := NewCombatAction(CombatActionUseItem, player).WithItem(item)
+
+		// Act
+		result := ExecuteCombatAction(action, cs)
+
+		// Assert
+		assert.Contains(t, result.Message, "failed")
+	})
+}
+
+func TestExecuteCombatAction_AttackWithoutTarget(t *testing.T) {
+	t.Run("attack action without target returns no target message", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		action := NewCombatAction(CombatActionAttack, player) // No target
+
+		// Act
+		result := ExecuteCombatAction(action, cs)
+
+		// Assert
+		assert.Contains(t, result.Message, "no target")
+	})
+}
+
+func TestExecuteCombatAction_UnknownAction(t *testing.T) {
+	t.Run("unknown action type returns does nothing message", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		action := &CombatAction{
+			Type:  CombatActionType(999), // Unknown type
+			Actor: player,
+		}
+
+		// Act
+		result := ExecuteCombatAction(action, cs)
+
+		// Assert
+		assert.Contains(t, result.Message, "does nothing")
+	})
+}
+
+func TestCalculateDamageWithModifiers_MinimumDamage(t *testing.T) {
+	t.Run("defending reduces damage to minimum of 1", func(t *testing.T) {
+		// Arrange - High defense attacker vs very high defense defender
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 5, 5)
+		defender := NewEntity(2, EntityTypeEnemy, "Tank").WithStats(100, 5, 100)
+
+		// Act - defending should halve already-minimum damage
+		damage := CalculateDamageWithModifiers(attacker, defender, true)
+
+		// Assert - minimum damage is 1
+		assert.Equal(t, 1, damage)
+	})
+}
+
+func TestCalculateFleeChance_EdgeCases(t *testing.T) {
+	t.Run("returns capped 90% for very fast player", func(t *testing.T) {
+		// Arrange
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 100)
+		slowEnemy := NewEntity(2, EntityTypeEnemy, "Slow").WithStats(50, 5, 0)
+
+		// Act
+		chance := CalculateFleeChance(player, []*Entity{slowEnemy})
+
+		// Assert - capped at 90
+		assert.Equal(t, 90, chance)
+	})
+
+	t.Run("returns capped 10% for very slow player", func(t *testing.T) {
+		// Arrange
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 0)
+		fastEnemy := NewEntity(2, EntityTypeEnemy, "Fast").WithStats(50, 5, 100)
+
+		// Act
+		chance := CalculateFleeChance(player, []*Entity{fastEnemy})
+
+		// Assert - capped at 10
+		assert.Equal(t, 10, chance)
+	})
+
+	t.Run("handles nil enemy stats gracefully", func(t *testing.T) {
+		// Arrange
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 10)
+		enemy := NewEntity(2, EntityTypeEnemy, "Ghost") // No stats
+
+		// Act
+		chance := CalculateFleeChance(player, []*Entity{enemy})
+
+		// Assert - should not panic, enemy with nil stats contributes 0 to average
+		assert.Greater(t, chance, 0)
+	})
+
+	t.Run("handles empty enemy list", func(t *testing.T) {
+		// Arrange
+		player := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 10)
+
+		// Act
+		chance := CalculateFleeChance(player, []*Entity{})
+
+		// Assert - base 50% + player speed * 5 = 50 + 10*5 = 100, capped at 90
+		assert.Equal(t, 90, chance)
+	})
+
+	t.Run("handles nil player stats", func(t *testing.T) {
+		// Arrange
+		player := NewEntity(1, EntityTypePlayer, "Hero") // No stats
+		enemy := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(50, 5, 5)
+
+		// Act
+		chance := CalculateFleeChance(player, []*Entity{enemy})
+
+		// Assert
+		assert.Equal(t, 0, chance)
+	})
+}
+
+func TestCombatState_AdvancePhase_EnemyTurn(t *testing.T) {
+	t.Run("enemy turn advances to execution", func(t *testing.T) {
+		// Arrange
+		cs := NewCombatState()
+		cs.Phase = CombatPhaseEnemyTurn
+
+		// Act
+		cs.AdvancePhase()
+
+		// Assert
+		assert.Equal(t, CombatPhaseExecution, cs.Phase)
+	})
+}

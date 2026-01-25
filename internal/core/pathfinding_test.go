@@ -1,6 +1,7 @@
 package core
 
 import (
+	"container/heap"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,4 +187,160 @@ func TestReconstructPath(t *testing.T) {
 	assert.Equal(t, Position{X: 1, Y: 0}, path[0])
 	assert.Equal(t, Position{X: 2, Y: 0}, path[1])
 	assert.Equal(t, Position{X: 2, Y: 1}, path[2])
+}
+
+func TestFindPath_GoalNotWalkable_FindsAdjacent(t *testing.T) {
+	t.Run("finds path to adjacent tile when goal is blocked", func(t *testing.T) {
+		// Arrange - Goal at (5,5) is blocked, but adjacent tiles are open
+		canMoveTo := func(x, y int) bool {
+			if x == 5 && y == 5 { // Goal is blocked
+				return false
+			}
+			return true
+		}
+
+		// Act
+		result := FindPath(0, 5, 5, 5, canMoveTo, 100)
+
+		// Assert - Should find path to adjacent walkable tile
+		assert.True(t, result.Found)
+		if len(result.Path) > 0 {
+			last := result.Path[len(result.Path)-1]
+			// Last position should be adjacent to blocked goal
+			dist := ManhattanDist(last.X, last.Y, 5, 5)
+			assert.Equal(t, 1, dist)
+		}
+	})
+}
+
+func TestFindPath_AllAdjacentBlocked(t *testing.T) {
+	t.Run("returns not found when goal and all adjacent tiles blocked", func(t *testing.T) {
+		// Arrange - Goal and all adjacent tiles blocked
+		canMoveTo := func(x, y int) bool {
+			// Block goal (5,5) and all adjacent tiles
+			if (x == 5 && y == 5) ||
+				(x == 4 && y == 5) ||
+				(x == 6 && y == 5) ||
+				(x == 5 && y == 4) ||
+				(x == 5 && y == 6) {
+				return false
+			}
+			return true
+		}
+
+		// Act
+		result := FindPath(0, 0, 5, 5, canMoveTo, 100)
+
+		// Assert
+		assert.False(t, result.Found)
+	})
+}
+
+func TestFindPath_DefaultMaxIterations(t *testing.T) {
+	t.Run("uses default max iterations when zero provided", func(t *testing.T) {
+		// Arrange
+		canMoveTo := func(x, y int) bool { return true }
+
+		// Act - Pass 0 for maxIterations
+		result := FindPath(0, 0, 10, 10, canMoveTo, 0)
+
+		// Assert - Should still find path using default iterations
+		assert.True(t, result.Found)
+	})
+
+	t.Run("uses default max iterations when negative provided", func(t *testing.T) {
+		// Arrange
+		canMoveTo := func(x, y int) bool { return true }
+
+		// Act - Pass negative for maxIterations
+		result := FindPath(0, 0, 10, 10, canMoveTo, -5)
+
+		// Assert - Should still find path using default iterations
+		assert.True(t, result.Found)
+	})
+}
+
+func TestFindPath_BetterPathFound(t *testing.T) {
+	t.Run("updates path when better route found", func(t *testing.T) {
+		// Arrange - Create scenario where path might be updated
+		// Start at (0,0), goal at (2,2)
+		// This tests the branch where tentativeG < existingNode.G
+		canMoveTo := func(x, y int) bool {
+			return x >= 0 && x <= 5 && y >= 0 && y <= 5
+		}
+
+		// Act
+		result := FindPath(0, 0, 2, 2, canMoveTo, 100)
+
+		// Assert
+		assert.True(t, result.Found)
+		// Path should be optimal (4 steps for Manhattan distance 4)
+		assert.LessOrEqual(t, len(result.Path), 4)
+	})
+}
+
+func TestPathHeap_Operations(t *testing.T) {
+	t.Run("heap maintains min-heap property", func(t *testing.T) {
+		// Arrange
+		h := &PathHeap{}
+		heap.Init(h)
+
+		nodes := []*PathNode{
+			{X: 0, Y: 0, F: 5},
+			{X: 1, Y: 0, F: 3},
+			{X: 2, Y: 0, F: 7},
+			{X: 3, Y: 0, F: 1},
+		}
+
+		// Act
+		for _, n := range nodes {
+			heap.Push(h, n)
+		}
+
+		// Assert - Should pop in ascending F order
+		first := heap.Pop(h).(*PathNode)
+		assert.Equal(t, 1, first.F)
+
+		second := heap.Pop(h).(*PathNode)
+		assert.Equal(t, 3, second.F)
+
+		third := heap.Pop(h).(*PathNode)
+		assert.Equal(t, 5, third.F)
+
+		fourth := heap.Pop(h).(*PathNode)
+		assert.Equal(t, 7, fourth.F)
+	})
+}
+
+func TestGetNextStep_NoPath(t *testing.T) {
+	t.Run("returns nil when no path exists", func(t *testing.T) {
+		// Arrange - Block all movement
+		canMoveTo := func(x, y int) bool { return false }
+
+		// Act
+		step := GetNextStep(0, 0, 10, 10, canMoveTo)
+
+		// Assert
+		assert.Nil(t, step)
+	})
+}
+
+func TestFindPath_GoalSkipsOccupancyCheck(t *testing.T) {
+	t.Run("path to goal even when goal would be occupied", func(t *testing.T) {
+		// Arrange - This tests the branch where goal position uses canMoveToTile
+		// which always returns true for the goal position
+		occupiedPositions := map[int64]bool{
+			posKey(3, 0): true, // Block a tile, not the goal
+		}
+
+		canMoveTo := func(x, y int) bool {
+			return !occupiedPositions[posKey(x, y)]
+		}
+
+		// Act - Path from (0,0) to (5,0), with (3,0) blocked
+		result := FindPath(0, 0, 5, 0, canMoveTo, 100)
+
+		// Assert - Should find path going around blocked tile
+		assert.True(t, result.Found)
+	})
 }

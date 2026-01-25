@@ -235,3 +235,105 @@ func TestActionQueue_HasActionFor(t *testing.T) {
 	assert.True(t, aq.HasActionFor(player.ID))
 	assert.False(t, aq.HasActionFor(enemy.ID))
 }
+
+func TestCombatAction_WithPriority(t *testing.T) {
+	t.Run("sets priority on action", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionAttack, actor).WithPriority(10)
+
+		// Assert
+		assert.Equal(t, 10, action.Priority)
+	})
+
+	t.Run("priority can be negative", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionDefend, actor).WithPriority(-5)
+
+		// Assert
+		assert.Equal(t, -5, action.Priority)
+	})
+
+	t.Run("priority can be chained with other builders", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+		target := NewEntity(2, EntityTypeEnemy, "Enemy").WithStats(50, 8, 4)
+
+		// Act
+		action := NewCombatAction(CombatActionAttack, actor).
+			WithTarget(target).
+			WithPriority(5)
+
+		// Assert
+		assert.Equal(t, 5, action.Priority)
+		assert.Equal(t, target, action.Target)
+	})
+}
+
+func TestCombatAction_IsValid_MoveAction(t *testing.T) {
+	t.Run("move action is valid with alive actor", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionMove, actor).WithPosition(5, 5)
+
+		// Assert
+		assert.True(t, action.IsValid())
+	})
+
+	t.Run("move action is valid without explicit position", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionMove, actor)
+
+		// Assert
+		assert.True(t, action.IsValid())
+	})
+}
+
+func TestCombatAction_IsValid_FleeAction(t *testing.T) {
+	t.Run("flee action is valid with alive actor", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionFlee, actor)
+
+		// Assert
+		assert.True(t, action.IsValid())
+	})
+}
+
+func TestCombatAction_IsValid_SpecialAction(t *testing.T) {
+	t.Run("special action is valid with alive actor", func(t *testing.T) {
+		// Arrange
+		actor := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		// Act
+		action := NewCombatAction(CombatActionSpecial, actor)
+
+		// Assert
+		assert.True(t, action.IsValid())
+	})
+}
+
+func TestCombatActionType_String_Unknown(t *testing.T) {
+	t.Run("unknown action type returns Unknown string", func(t *testing.T) {
+		// Arrange
+		unknownType := CombatActionType(999)
+
+		// Act
+		result := unknownType.String()
+
+		// Assert
+		assert.Equal(t, "Unknown", result)
+	})
+}

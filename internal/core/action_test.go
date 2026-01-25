@@ -91,3 +91,43 @@ func TestIsMovementAction(t *testing.T) {
 		})
 	}
 }
+
+func TestIsCombatAction(t *testing.T) {
+	tests := []struct {
+		name     string
+		action   Action
+		expected bool
+	}{
+		// Arrange: combat actions should return true
+		{"attack is combat action", ActionAttack, true},
+		{"defend is combat action", ActionDefend, true},
+		{"flee is combat action", ActionFlee, true},
+		{"special is combat action", ActionSpecial, true},
+
+		// Arrange: non-combat actions should return false
+		{"none is not combat action", ActionNone, false},
+		{"move up is not combat action", ActionMoveUp, false},
+		{"move down is not combat action", ActionMoveDown, false},
+		{"move left is not combat action", ActionMoveLeft, false},
+		{"move right is not combat action", ActionMoveRight, false},
+		{"confirm is not combat action", ActionConfirm, false},
+		{"cancel is not combat action", ActionCancel, false},
+		{"pause is not combat action", ActionPause, false},
+		{"inventory is not combat action", ActionInventory, false},
+		{"pickup is not combat action", ActionPickup, false},
+		{"use item is not combat action", ActionUseItem, false},
+		{"drop item is not combat action", ActionDropItem, false},
+		{"equip item is not combat action", ActionEquipItem, false},
+		{"wait is not combat action", ActionWait, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			result := IsCombatAction(tt.action)
+
+			// Assert
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
