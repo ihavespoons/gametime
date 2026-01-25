@@ -1,4 +1,4 @@
-.PHONY: all build run test test-verbose test-coverage test-unit test-headless test-integration test-short test-race clean fmt vet lint check
+.PHONY: all build run test test-verbose test-coverage test-coverage-headless test-unit test-headless test-integration test-short test-race clean fmt vet lint check
 
 # Default target
 all: test build
@@ -22,6 +22,12 @@ test-verbose:
 # Run tests with coverage report
 test-coverage:
 	go test ./... -coverprofile=coverage.out
+	go tool cover -html=coverage.out -o coverage.html
+	@echo "Coverage report generated: coverage.html"
+
+# Run headless tests with coverage report (excludes graphical components)
+test-coverage-headless:
+	go test ./internal/core/... ./internal/dungeon/... ./pkg/... ./test/... -coverprofile=coverage.out
 	go tool cover -html=coverage.out -o coverage.html
 	@echo "Coverage report generated: coverage.html"
 
