@@ -19,6 +19,12 @@ type InventoryUI struct {
 	// Selection
 	SelectedIndex int
 
+	// Mode: 0 = inventory, 1 = equipment
+	Mode int
+
+	// Equipment selection (0-5 for the 6 equipment slots)
+	EquipmentSelectedIndex int
+
 	// Layout
 	GridX      int // X position of the grid
 	GridY      int // Y position of the grid
@@ -26,23 +32,26 @@ type InventoryUI struct {
 	CellMargin int // Margin between cells
 
 	// Pre-rendered images
-	cellBackground   *ebiten.Image
-	cellSelected     *ebiten.Image
-	cellEmpty        *ebiten.Image
-	panelBackground  *ebiten.Image
-	detailBackground *ebiten.Image
+	cellBackground     *ebiten.Image
+	cellSelected       *ebiten.Image
+	cellEmpty          *ebiten.Image
+	panelBackground    *ebiten.Image
+	detailBackground   *ebiten.Image
+	equipmentBackground *ebiten.Image
 }
 
 // NewInventoryUI creates a new inventory UI with default settings.
 func NewInventoryUI() *InventoryUI {
 	ui := &InventoryUI{
-		GridCols:      5,
-		GridRows:      4,
-		SelectedIndex: 0,
-		GridX:         50,
-		GridY:         80,
-		CellSize:      48,
-		CellMargin:    4,
+		GridCols:               5,
+		GridRows:               4,
+		SelectedIndex:          0,
+		Mode:                   0, // Start in inventory mode
+		EquipmentSelectedIndex: 0,
+		GridX:                  50,
+		GridY:                  80,
+		CellSize:               48,
+		CellMargin:             4,
 	}
 	ui.initImages()
 	return ui
@@ -75,6 +84,12 @@ func (ui *InventoryUI) initImages() {
 		ui.detailBackground = ebiten.NewImage(detailWidth, detailHeight)
 		ui.detailBackground.Fill(color.RGBA{R: 25, G: 30, B: 35, A: 240})
 	}
+
+	// Equipment panel background
+	equipWidth := panelWidth
+	equipHeight := 6*(ui.CellSize+ui.CellMargin) + ui.CellMargin + 60
+	ui.equipmentBackground = ebiten.NewImage(equipWidth, equipHeight)
+	ui.equipmentBackground.Fill(color.RGBA{R: 35, G: 30, B: 40, A: 240})
 }
 
 // GetMaxSlots returns the maximum number of inventory slots displayed.
@@ -129,6 +144,52 @@ func (ui *InventoryUI) MoveSelection(dir core.Direction, maxItems int) {
 // ResetSelection resets the selection to the first item.
 func (ui *InventoryUI) ResetSelection() {
 	ui.SelectedIndex = 0
+	ui.EquipmentSelectedIndex = 0
+	ui.Mode = 0
+}
+
+// ToggleMode switches between inventory and equipment modes.
+func (ui *InventoryUI) ToggleMode() {
+	if ui.Mode == 0 {
+		ui.Mode = 1
+	} else {
+		ui.Mode = 0
+	}
+}
+
+// IsEquipmentMode returns true if in equipment selection mode.
+func (ui *InventoryUI) IsEquipmentMode() bool {
+	return ui.Mode == 1
+}
+
+// MoveEquipmentSelection moves the equipment selection up or down.
+func (ui *InventoryUI) MoveEquipmentSelection(dir core.Direction) {
+	switch dir {
+	case core.DirUp:
+		if ui.EquipmentSelectedIndex > 0 {
+			ui.EquipmentSelectedIndex--
+		}
+	case core.DirDown:
+		if ui.EquipmentSelectedIndex < 5 { // 6 equipment slots (0-5)
+			ui.EquipmentSelectedIndex++
+		}
+	}
+}
+
+// GetSelectedEquipmentSlot returns the currently selected equipment slot.
+func (ui *InventoryUI) GetSelectedEquipmentSlot() core.EquipmentSlot {
+	slots := []core.EquipmentSlot{
+		core.EquipSlotWeapon,
+		core.EquipSlotHead,
+		core.EquipSlotBody,
+		core.EquipSlotHands,
+		core.EquipSlotFeet,
+		core.EquipSlotAccessory,
+	}
+	if ui.EquipmentSelectedIndex >= 0 && ui.EquipmentSelectedIndex < len(slots) {
+		return slots[ui.EquipmentSelectedIndex]
+	}
+	return core.EquipSlotNone
 }
 
 // Draw renders the inventory UI.
@@ -142,8 +203,14 @@ func (ui *InventoryUI) Draw(screen *ebiten.Image, player *core.Entity) {
 	op.GeoM.Translate(float64(ui.GridX-20), float64(ui.GridY-60))
 	screen.DrawImage(ui.panelBackground, op)
 
-	// Draw title
-	ui.drawText(screen, "INVENTORY", ui.GridX, ui.GridY-40, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+	// Draw title based on mode
+	var title string
+	if ui.Mode == 0 {
+		title = "INVENTORY"
+	} else {
+		title = "EQUIPMENT"
+	}
+	ui.drawText(screen, title, ui.GridX, ui.GridY-40, color.RGBA{R: 255, G: 255, B: 255, A: 255})
 
 	// Draw capacity
 	capacityText := fmt.Sprintf("%d/%d", player.Inventory.Count(), player.Inventory.Capacity)
@@ -163,6 +230,9 @@ func (ui *InventoryUI) Draw(screen *ebiten.Image, player *core.Entity) {
 
 	// Draw item details panel
 	ui.drawItemDetails(screen, player)
+
+	// Draw equipment panel
+	ui.drawEquipmentPanel(screen, player)
 
 	// Draw controls help
 	ui.drawControls(screen)
@@ -354,13 +424,112 @@ func (ui *InventoryUI) drawItemDetails(screen *ebiten.Image, player *core.Entity
 	}
 }
 
+// drawEquipmentPanel draws the equipment slots panel.
+func (ui *InventoryUI) drawEquipmentPanel(screen *ebiten.Image, player *core.Entity) {
+	if player == nil || player.Equipment == nil {
+		return
+	}
+
+	// Position equipment panel below the inventory grid
+	equipX := ui.GridX
+	equipY := ui.GridY + ui.GridRows*(ui.CellSize+ui.CellMargin) + 60
+
+	// Draw equipment background
+	if ui.equipmentBackground != nil {
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(float64(equipX-20), float64(equipY-30))
+		screen.DrawImage(ui.equipmentBackground, op)
+	}
+
+	// Draw equipment title
+	ui.drawText(screen, "EQUIPPED", equipX, equipY-15, color.RGBA{R: 200, G: 200, B: 255, A: 255})
+
+	// Equipment slots
+	slots := []struct {
+		slot core.EquipmentSlot
+		name string
+	}{
+		{core.EquipSlotWeapon, "Weapon"},
+		{core.EquipSlotHead, "Head"},
+		{core.EquipSlotBody, "Body"},
+		{core.EquipSlotHands, "Hands"},
+		{core.EquipSlotFeet, "Feet"},
+		{core.EquipSlotAccessory, "Accessory"},
+	}
+
+	lineHeight := 24
+	for i, s := range slots {
+		y := equipY + i*lineHeight
+		item := player.Equipment.GetSlot(s.slot)
+
+		// Draw slot name
+		slotColor := color.RGBA{R: 150, G: 150, B: 150, A: 255}
+		ui.drawText(screen, s.name+":", equipX, y, slotColor)
+
+		// Draw equipped item or "Empty"
+		if item != nil {
+			itemColor := color.RGBA{R: 100, G: 255, B: 100, A: 255}
+			ui.drawText(screen, item.Name, equipX+100, y, itemColor)
+
+			// Show stat bonuses
+			if item.Equippable != nil {
+				bonusX := equipX + 220
+				if item.Equippable.AttackBonus > 0 {
+					bonusText := fmt.Sprintf("+%dATK", item.Equippable.AttackBonus)
+					ui.drawText(screen, bonusText, bonusX, y, color.RGBA{R: 255, G: 100, B: 100, A: 255})
+					bonusX += 60
+				}
+				if item.Equippable.DefenseBonus > 0 {
+					bonusText := fmt.Sprintf("+%dDEF", item.Equippable.DefenseBonus)
+					ui.drawText(screen, bonusText, bonusX, y, color.RGBA{R: 100, G: 100, B: 255, A: 255})
+					bonusX += 60
+				}
+				if item.Equippable.HealthBonus > 0 {
+					bonusText := fmt.Sprintf("+%dHP", item.Equippable.HealthBonus)
+					ui.drawText(screen, bonusText, bonusX, y, color.RGBA{R: 100, G: 255, B: 100, A: 255})
+				}
+			}
+		} else {
+			emptyColor := color.RGBA{R: 100, G: 100, B: 100, A: 255}
+			ui.drawText(screen, "Empty", equipX+100, y, emptyColor)
+		}
+
+		// Draw selection indicator if in equipment mode
+		if ui.Mode == 1 && i == ui.EquipmentSelectedIndex {
+			selectColor := color.RGBA{R: 255, G: 220, B: 100, A: 255}
+			ui.drawText(screen, ">", equipX-15, y, selectColor)
+		}
+	}
+
+	// Draw total equipment bonuses
+	totalY := equipY + len(slots)*lineHeight + 10
+	totalAtk := player.Equipment.GetTotalAttackBonus()
+	totalDef := player.Equipment.GetTotalDefenseBonus()
+	totalHP := player.Equipment.GetTotalHealthBonus()
+
+	ui.drawText(screen, "Totals:", equipX, totalY, color.RGBA{R: 180, G: 180, B: 180, A: 255})
+	if totalAtk > 0 {
+		ui.drawText(screen, fmt.Sprintf("+%d ATK", totalAtk), equipX+80, totalY, color.RGBA{R: 255, G: 100, B: 100, A: 255})
+	}
+	if totalDef > 0 {
+		ui.drawText(screen, fmt.Sprintf("+%d DEF", totalDef), equipX+150, totalY, color.RGBA{R: 100, G: 100, B: 255, A: 255})
+	}
+	if totalHP > 0 {
+		ui.drawText(screen, fmt.Sprintf("+%d HP", totalHP), equipX+220, totalY, color.RGBA{R: 100, G: 255, B: 100, A: 255})
+	}
+}
+
 // drawControls draws the control hints.
 func (ui *InventoryUI) drawControls(screen *ebiten.Image) {
-	controlY := ui.GridY + ui.GridRows*(ui.CellSize+ui.CellMargin) + 20
+	controlY := ui.GridY + ui.GridRows*(ui.CellSize+ui.CellMargin) + 250
 	controlColor := color.RGBA{R: 180, G: 180, B: 180, A: 255}
 
-	ui.drawText(screen, "Arrow Keys: Navigate", ui.GridX, controlY, controlColor)
-	ui.drawText(screen, "U: Use   E: Equip   Q: Drop   I/Esc: Close", ui.GridX, controlY+20, controlColor)
+	ui.drawText(screen, "Arrow Keys: Navigate   Tab: Switch Mode", ui.GridX, controlY, controlColor)
+	if ui.Mode == 0 {
+		ui.drawText(screen, "U: Use   E: Equip   Q: Drop   I/Esc: Close", ui.GridX, controlY+20, controlColor)
+	} else {
+		ui.drawText(screen, "R: Unequip   I/Esc: Close", ui.GridX, controlY+20, controlColor)
+	}
 }
 
 // drawText draws text at the specified position.

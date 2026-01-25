@@ -48,6 +48,8 @@ func (ih *InputHandler) Update() {
 		ebiten.KeyE, ebiten.KeyPeriod,
 		// Combat keys
 		ebiten.KeyF, ebiten.KeyR, ebiten.KeyX,
+		// UI navigation keys
+		ebiten.KeyTab,
 	}
 	for _, key := range keys {
 		ih.prevKeys[key] = ebiten.IsKeyPressed(key)
@@ -151,6 +153,62 @@ func (ih *InputHandler) GetAction() core.Action {
 	// Flee (X key - for "exit")
 	if ih.IsKeyJustPressed(ebiten.KeyX) {
 		return core.ActionFlee
+	}
+
+	return core.ActionNone
+}
+
+// GetInventoryAction returns action for inventory/equipment context.
+func (ih *InputHandler) GetInventoryAction() core.Action {
+	// For testing purposes
+	if ih.testAction != nil {
+		action := *ih.testAction
+		ih.testAction = nil
+		return action
+	}
+
+	// Movement - Arrow keys
+	if ih.IsKeyJustPressed(ebiten.KeyUp) {
+		return core.ActionMoveUp
+	}
+	if ih.IsKeyJustPressed(ebiten.KeyDown) {
+		return core.ActionMoveDown
+	}
+	if ih.IsKeyJustPressed(ebiten.KeyLeft) {
+		return core.ActionMoveLeft
+	}
+	if ih.IsKeyJustPressed(ebiten.KeyRight) {
+		return core.ActionMoveRight
+	}
+
+	// Close inventory
+	if ih.IsKeyJustPressed(ebiten.KeyI) || ih.IsKeyJustPressed(ebiten.KeyEscape) {
+		return core.ActionInventory
+	}
+
+	// Switch mode (Tab)
+	if ih.IsKeyJustPressed(ebiten.KeyTab) {
+		return core.ActionSwitchMode
+	}
+
+	// Use item
+	if ih.IsKeyJustPressed(ebiten.KeyU) {
+		return core.ActionUseItem
+	}
+
+	// Equip item
+	if ih.IsKeyJustPressed(ebiten.KeyE) {
+		return core.ActionEquipItem
+	}
+
+	// Unequip item (R key)
+	if ih.IsKeyJustPressed(ebiten.KeyR) {
+		return core.ActionUnequipItem
+	}
+
+	// Drop item
+	if ih.IsKeyJustPressed(ebiten.KeyQ) {
+		return core.ActionDropItem
 	}
 
 	return core.ActionNone

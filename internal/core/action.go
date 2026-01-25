@@ -17,6 +17,8 @@ const (
 	ActionUseItem
 	ActionDropItem
 	ActionEquipItem
+	ActionUnequipItem
+	ActionSwitchMode // Switch between inventory/equipment modes
 	ActionWait
 	// Combat-specific actions
 	ActionAttack  // Attack in combat

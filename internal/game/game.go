@@ -268,31 +268,53 @@ func (g *Game) updateGameOver(action core.Action) {
 }
 
 func (g *Game) updateInventory(action core.Action) {
+	// Use inventory-specific action handling
+	action = g.Input.GetInventoryAction()
+
 	if action == core.ActionInventory || action == core.ActionCancel {
 		g.State.ToggleInventory()
 		g.InventoryUI.ResetSelection()
 		return
 	}
 
-	// Handle navigation in inventory
-	if core.IsMovementAction(action) {
-		dir := core.GetDirection(action)
-		itemCount := 0
-		if g.Player != nil && g.Player.Inventory != nil {
-			itemCount = g.Player.Inventory.Count()
-		}
-		g.InventoryUI.MoveSelection(dir, itemCount)
+	// Handle mode switching with Tab
+	if action == core.ActionSwitchMode {
+		g.InventoryUI.ToggleMode()
 		return
 	}
 
-	// Allow item actions on selected item in inventory view
-	switch action {
-	case core.ActionUseItem:
-		g.handleUseSelectedItem()
-	case core.ActionDropItem:
-		g.handleDropSelectedItem()
-	case core.ActionEquipItem:
-		g.handleEquipSelectedItem()
+	// Handle navigation based on current mode
+	if core.IsMovementAction(action) {
+		dir := core.GetDirection(action)
+		if g.InventoryUI.IsEquipmentMode() {
+			g.InventoryUI.MoveEquipmentSelection(dir)
+		} else {
+			itemCount := 0
+			if g.Player != nil && g.Player.Inventory != nil {
+				itemCount = g.Player.Inventory.Count()
+			}
+			g.InventoryUI.MoveSelection(dir, itemCount)
+		}
+		return
+	}
+
+	// Handle actions based on mode
+	if g.InventoryUI.IsEquipmentMode() {
+		// Equipment mode actions
+		switch action {
+		case core.ActionUnequipItem:
+			g.handleUnequipSelectedItem()
+		}
+	} else {
+		// Inventory mode actions
+		switch action {
+		case core.ActionUseItem:
+			g.handleUseSelectedItem()
+		case core.ActionDropItem:
+			g.handleDropSelectedItem()
+		case core.ActionEquipItem:
+			g.handleEquipSelectedItem()
+		}
 	}
 }
 
@@ -812,6 +834,33 @@ func (g *Game) handleEquipSelectedItem() {
 		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
 			g.InventoryUI.SelectedIndex = max(0, g.Player.Inventory.Count()-1)
 		}
+	}
+}
+
+// handleUnequipSelectedItem unequips the item from the selected equipment slot.
+func (g *Game) handleUnequipSelectedItem() {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Equipment == nil {
+		return
+	}
+
+	slot := g.InventoryUI.GetSelectedEquipmentSlot()
+	if slot == core.EquipSlotNone {
+		g.State.AddMessage("Invalid equipment slot.")
+		return
+	}
+
+	// Check if there's an item in the slot
+	item := g.Player.Equipment.GetSlot(slot)
+	if item == nil {
+		g.State.AddMessage("Nothing equipped in that slot.")
+		return
+	}
+
+	// Try to unequip
+	if g.Player.UnequipItem(slot) {
+		g.State.AddMessage("Unequipped " + item.Name)
+	} else {
+		g.State.AddMessage("Inventory is full, cannot unequip.")
 	}
 }
 
