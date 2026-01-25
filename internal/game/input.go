@@ -5,12 +5,26 @@ import (
 	"github.com/ihavespoons/gametime/internal/core"
 )
 
-// InputHandler processes keyboard input and converts it to game actions.
+// MouseState tracks mouse button states
+type MouseState struct {
+	X, Y           int
+	LeftPressed    bool
+	LeftJustPressed bool
+	LeftJustReleased bool
+	RightPressed   bool
+	RightJustPressed bool
+	prevLeftPressed  bool
+	prevRightPressed bool
+}
+
+// InputHandler processes keyboard and mouse input and converts it to game actions.
 type InputHandler struct {
 	// Track which keys were pressed last frame to detect new presses
 	prevKeys map[ebiten.Key]bool
 	// For testing: allows injecting an action
 	testAction *core.Action
+	// Mouse state
+	Mouse MouseState
 }
 
 // NewInputHandler creates a new input handler.
@@ -54,6 +68,53 @@ func (ih *InputHandler) Update() {
 	for _, key := range keys {
 		ih.prevKeys[key] = ebiten.IsKeyPressed(key)
 	}
+
+	// Update mouse state
+	ih.updateMouseState()
+}
+
+// updateMouseState updates the mouse button and position states
+func (ih *InputHandler) updateMouseState() {
+	// Get current mouse position
+	ih.Mouse.X, ih.Mouse.Y = ebiten.CursorPosition()
+
+	// Track left mouse button
+	leftPressed := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+	ih.Mouse.LeftJustPressed = leftPressed && !ih.Mouse.prevLeftPressed
+	ih.Mouse.LeftJustReleased = !leftPressed && ih.Mouse.prevLeftPressed
+	ih.Mouse.LeftPressed = leftPressed
+	ih.Mouse.prevLeftPressed = leftPressed
+
+	// Track right mouse button
+	rightPressed := ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	ih.Mouse.RightJustPressed = rightPressed && !ih.Mouse.prevRightPressed
+	ih.Mouse.RightPressed = rightPressed
+	ih.Mouse.prevRightPressed = rightPressed
+}
+
+// GetMousePosition returns the current mouse cursor position
+func (ih *InputHandler) GetMousePosition() (int, int) {
+	return ih.Mouse.X, ih.Mouse.Y
+}
+
+// IsLeftMouseJustPressed returns true if the left mouse button was just pressed this frame
+func (ih *InputHandler) IsLeftMouseJustPressed() bool {
+	return ih.Mouse.LeftJustPressed
+}
+
+// IsLeftMouseJustReleased returns true if the left mouse button was just released this frame
+func (ih *InputHandler) IsLeftMouseJustReleased() bool {
+	return ih.Mouse.LeftJustReleased
+}
+
+// IsLeftMousePressed returns true if the left mouse button is currently pressed
+func (ih *InputHandler) IsLeftMousePressed() bool {
+	return ih.Mouse.LeftPressed
+}
+
+// IsRightMouseJustPressed returns true if the right mouse button was just pressed this frame
+func (ih *InputHandler) IsRightMouseJustPressed() bool {
+	return ih.Mouse.RightJustPressed
 }
 
 // GetAction returns the current action based on keyboard input.
