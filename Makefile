@@ -1,4 +1,4 @@
-.PHONY: all build run test test-verbose test-coverage test-unit test-integration test-short test-race clean fmt vet lint check
+.PHONY: all build run test test-verbose test-coverage test-unit test-headless test-integration test-short test-race clean fmt vet lint check
 
 # Default target
 all: test build
@@ -28,6 +28,10 @@ test-coverage:
 # Run unit tests only (excludes integration tests)
 test-unit:
 	go test ./pkg/... ./internal/...
+
+# Run unit tests excluding graphical components (for headless environments)
+test-headless:
+	go test ./internal/core/... ./internal/dungeon/... ./pkg/... ./test/...
 
 # Run integration tests only
 test-integration:
