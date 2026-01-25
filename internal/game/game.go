@@ -1,11 +1,7 @@
 package game
 
 import (
-<<<<<<< HEAD
-=======
-	"image/color"
 	"math/rand"
->>>>>>> origin/main
 	"time"
 
 	"github.com/ihavespoons/gametime/internal/core"
@@ -81,10 +77,12 @@ func (g *Game) InitGameWithSeed(seed int64) {
 		WithSprite("player", 0, 0, config.TileSize, config.TileSize).
 		WithBlocksMovement(true).
 		WithExperience().
-		WithInventory(20)
+		WithInventory(20).
+		WithEquipment()
 
-	// Spawn enemies on the first level
+	// Spawn enemies and items on the first level
 	g.spawnEnemiesForCurrentLevel(seed)
+	g.spawnItemsForCurrentLevel(seed)
 
 	g.State.StartGame()
 }
@@ -113,6 +111,32 @@ func (g *Game) spawnEnemiesForCurrentLevel(seed int64) {
 	rng := rand.New(rand.NewSource(seed + int64(level.Depth*1000)))
 
 	g.Entities.SpawnEnemiesForLevel(roomCenters, level.Depth, playerX, playerY, rng)
+}
+
+// spawnItemsForCurrentLevel spawns items on the current dungeon level.
+func (g *Game) spawnItemsForCurrentLevel(seed int64) {
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+
+	// Convert dungeon rooms to positions
+	var roomCenters []core.Position
+	for _, room := range level.Rooms {
+		center := room.Center()
+		roomCenters = append(roomCenters, core.Position{X: center.X, Y: center.Y})
+	}
+
+	playerX, playerY := g.Width/2, g.Height/2
+	if g.Player != nil && g.Player.Position != nil {
+		playerX = g.Player.Position.X
+		playerY = g.Player.Position.Y
+	}
+
+	// Create RNG with seed based on level depth (different offset from enemies)
+	rng := rand.New(rand.NewSource(seed + int64(level.Depth*1000) + 500))
+
+	g.Entities.SpawnItemsForLevel(roomCenters, level.Depth, playerX, playerY, rng)
 }
 
 // Update handles game logic updates. Called every tick (60 times per second by default).
@@ -167,6 +191,12 @@ func (g *Game) updatePlaying(action core.Action) {
 		g.handleMovement(action)
 	case action == core.ActionPickup:
 		g.handlePickup()
+	case action == core.ActionUseItem:
+		g.handleUseItem()
+	case action == core.ActionDropItem:
+		g.handleDropItem()
+	case action == core.ActionEquipItem:
+		g.handleEquipItem()
 	case action == core.ActionWait:
 		g.handleWait()
 	}
@@ -191,6 +221,17 @@ func (g *Game) updateGameOver(action core.Action) {
 func (g *Game) updateInventory(action core.Action) {
 	if action == core.ActionInventory || action == core.ActionCancel {
 		g.State.ToggleInventory()
+		return
+	}
+
+	// Allow item actions in inventory view
+	switch action {
+	case core.ActionUseItem:
+		g.handleUseItem()
+	case core.ActionDropItem:
+		g.handleDropItem()
+	case core.ActionEquipItem:
+		g.handleEquipItem()
 	}
 }
 
@@ -253,6 +294,11 @@ func (g *Game) handleCombat(attacker, defender *core.Entity) {
 			if leveledUp {
 				g.State.AddMessage("Level up! You are now level " + core.Itoa(newLevel) + "!")
 			}
+
+			// Drop loot from killed enemy
+			if defender.Type == core.EntityTypeEnemy && defender.Position != nil {
+				g.dropEnemyLoot(defender)
+			}
 		}
 
 		// Remove dead entity
@@ -298,6 +344,112 @@ func (g *Game) handleWait() {
 	g.ProcessTurn()
 }
 
+// handleUseItem uses the first consumable item in inventory.
+func (g *Game) handleUseItem() {
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	// Find first consumable item
+	for _, item := range g.Player.Inventory.Items {
+		if item != nil && item.Consumable != nil {
+			if g.Player.UseItem(item.ID) {
+				g.State.AddMessage("You used " + item.Name)
+				if g.State.CurrentState == core.StatePlaying {
+					g.ProcessTurn()
+				}
+				return
+			}
+		}
+	}
+	g.State.AddMessage("No usable items in inventory.")
+}
+
+// handleDropItem drops the first item in inventory.
+func (g *Game) handleDropItem() {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Position == nil {
+		return
+	}
+
+	if g.Player.Inventory.Count() == 0 {
+		g.State.AddMessage("Inventory is empty.")
+		return
+	}
+
+	// Drop first item
+	for _, item := range g.Player.Inventory.Items {
+		if item != nil {
+			if g.Entities.DropItem(g.Player.ID, item.ID) {
+				g.State.AddMessage("You dropped " + item.Name)
+				if g.State.CurrentState == core.StatePlaying {
+					g.ProcessTurn()
+				}
+				return
+			}
+		}
+	}
+}
+
+// handleEquipItem equips the first equippable item in inventory.
+func (g *Game) handleEquipItem() {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Equipment == nil {
+		return
+	}
+
+	// Find first equippable item
+	for _, item := range g.Player.Inventory.Items {
+		if item != nil && item.Equippable != nil {
+			previousItem, success := g.Player.EquipItem(item.ID)
+			if success {
+				g.State.AddMessage("You equipped " + item.Name)
+				if previousItem != nil {
+					g.State.AddMessage("(Unequipped " + previousItem.Name + ")")
+				}
+				if g.State.CurrentState == core.StatePlaying {
+					g.ProcessTurn()
+				}
+				return
+			}
+		}
+	}
+	g.State.AddMessage("No equippable items in inventory.")
+}
+
+// dropEnemyLoot drops loot from a killed enemy.
+func (g *Game) dropEnemyLoot(enemy *core.Entity) {
+	if enemy == nil || enemy.Position == nil {
+		return
+	}
+
+	// Determine enemy type based on name (simple matching)
+	var enemyType core.EnemyType
+	switch enemy.Name {
+	case "Rat":
+		enemyType = core.EnemyTypeRat
+	case "Goblin":
+		enemyType = core.EnemyTypeGoblin
+	case "Skeleton":
+		enemyType = core.EnemyTypeSkeleton
+	case "Orc":
+		enemyType = core.EnemyTypeOrc
+	case "Troll":
+		enemyType = core.EnemyTypeTroll
+	case "Dragon":
+		enemyType = core.EnemyTypeDragon
+	default:
+		enemyType = core.EnemyTypeGoblin
+	}
+
+	// Create RNG for loot drop
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+
+	// Attempt to drop loot
+	droppedItem := g.Entities.DropLoot(enemyType, enemy.Position.X, enemy.Position.Y, rng)
+	if droppedItem != nil {
+		g.State.AddMessage(enemy.Name + " dropped " + droppedItem.Name + "!")
+	}
+}
+
 // checkStairs checks if the player is on stairs and handles level transitions
 func (g *Game) checkStairs() {
 	if g.Dungeon == nil || g.Player == nil || g.Player.Position == nil {
@@ -338,16 +490,25 @@ func (g *Game) checkStairs() {
 
 // onLevelChange handles cleanup and spawning when changing levels.
 func (g *Game) onLevelChange(fromDepth, toDepth int) {
-	// Remove all enemies from the previous level
+	// Remove all enemies and items from the previous level
 	enemies := g.Entities.GetEntitiesByType(core.EntityTypeEnemy)
 	for _, enemy := range enemies {
 		g.Entities.RemoveEntity(enemy.ID)
 	}
 
-	// Spawn enemies for the new level
+	// Remove items that are on the floor (not in inventory)
+	items := g.Entities.GetEntitiesByType(core.EntityTypeItem)
+	for _, item := range items {
+		if item.Position != nil {
+			g.Entities.RemoveEntity(item.ID)
+		}
+	}
+
+	// Spawn enemies and items for the new level
 	// Use a consistent seed based on level depth for reproducibility
 	seed := time.Now().UnixNano() + int64(toDepth*1000)
 	g.spawnEnemiesForCurrentLevel(seed)
+	g.spawnItemsForCurrentLevel(seed)
 }
 
 // ProcessTurn advances the turn state and processes enemy actions.

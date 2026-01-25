@@ -45,7 +45,7 @@ func (ih *InputHandler) Update() {
 		ebiten.KeyW, ebiten.KeyA, ebiten.KeyS, ebiten.KeyD,
 		ebiten.KeySpace, ebiten.KeyEnter, ebiten.KeyEscape,
 		ebiten.KeyI, ebiten.KeyP, ebiten.KeyG, ebiten.KeyU, ebiten.KeyQ,
-		ebiten.KeyPeriod,
+		ebiten.KeyE, ebiten.KeyPeriod,
 	}
 	for _, key := range keys {
 		ih.prevKeys[key] = ebiten.IsKeyPressed(key)
@@ -123,6 +123,11 @@ func (ih *InputHandler) GetAction() core.Action {
 	// Drop item (Q key)
 	if ih.IsKeyJustPressed(ebiten.KeyQ) {
 		return core.ActionDropItem
+	}
+
+	// Equip item (E key)
+	if ih.IsKeyJustPressed(ebiten.KeyE) {
+		return core.ActionEquipItem
 	}
 
 	// Wait/Skip turn (. key - roguelike convention)

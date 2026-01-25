@@ -16,6 +16,7 @@ const (
 	ActionPickup
 	ActionUseItem
 	ActionDropItem
+	ActionEquipItem
 	ActionWait
 )
 

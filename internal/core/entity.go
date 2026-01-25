@@ -154,29 +154,6 @@ type Velocity struct {
 	Speed float64 // Movement speed multiplier (1.0 = normal)
 }
 
-// AIType defines different AI behavior patterns.
-type AIType int
-
-const (
-	AITypeNone AIType = iota
-	AITypeWander       // Moves randomly
-	AITypeChase        // Chases target (usually player)
-	AITypeFlee         // Flees from target
-	AITypePatrol       // Patrols between points
-	AITypeStationary   // Stays in place but can act
-)
-
-// AI contains behavior and decision-making data for entities.
-type AI struct {
-	Type           AIType    // The type of AI behavior
-	TargetID       EntityID  // Target entity (for chase/flee behaviors)
-	DetectionRange int       // How far the entity can detect targets
-	PatrolPoints   []Position // Points to patrol between (for patrol AI)
-	PatrolIndex    int        // Current patrol point index
-	AlertLevel     int        // 0=idle, 1=suspicious, 2=alert
-	LastKnownX     int        // Last known position of target
-	LastKnownY     int        // Last known position of target
-}
 
 // Item contains data for entities that can be picked up or used.
 type Item struct {
@@ -214,19 +191,13 @@ type Entity struct {
 	Renderable *Renderable
 	Sprite     *Sprite
 	Velocity   *Velocity
-	AI         *AI
+	AI         *AIComponent
 	Inventory  *Inventory
 	Item       *Item
 	Experience *Experience
 	Consumable *Consumable
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
-	AI         *AIComponent
-=======
->>>>>>> origin/main
->>>>>>> origin/main
->>>>>>> origin/main
+	Equipment  *Equipment  // For entities that can equip items (player, NPCs)
+	Equippable *Equippable // For items that can be equipped
 
 	// Flags
 	BlocksMovement bool
@@ -334,33 +305,6 @@ func (e *Entity) WithVelocity(dx, dy int, speed float64) *Entity {
 	return e
 }
 
-// WithAI adds an AI component to the entity.
-func (e *Entity) WithAI(aiType AIType, detectionRange int) *Entity {
-	e.AI = &AI{
-		Type:           aiType,
-		DetectionRange: detectionRange,
-		PatrolPoints:   nil,
-		PatrolIndex:    0,
-		AlertLevel:     0,
-	}
-	return e
-}
-
-// WithPatrolPoints sets patrol points for an entity with patrol AI.
-func (e *Entity) WithPatrolPoints(points []Position) *Entity {
-	if e.AI != nil {
-		e.AI.PatrolPoints = points
-	}
-	return e
-}
-
-// WithTarget sets the target entity for AI behaviors like chase/flee.
-func (e *Entity) WithTarget(targetID EntityID) *Entity {
-	if e.AI != nil {
-		e.AI.TargetID = targetID
-	}
-	return e
-}
 
 // WithExperience adds an experience component to the entity.
 func (e *Entity) WithExperience() *Entity {
@@ -399,6 +343,23 @@ func (e *Entity) WithStackable(maxStack int) *Entity {
 // WithConsumable adds a consumable component to the entity.
 func (e *Entity) WithConsumable(effect ItemEffect) *Entity {
 	e.Consumable = &Consumable{Effect: effect}
+	return e
+}
+
+// WithEquipment adds an equipment component to the entity.
+func (e *Entity) WithEquipment() *Entity {
+	e.Equipment = NewEquipment()
+	return e
+}
+
+// WithEquippable makes an item equippable.
+func (e *Entity) WithEquippable(slot EquipmentSlot, attackBonus, defenseBonus, healthBonus int) *Entity {
+	e.Equippable = &Equippable{
+		Slot:         slot,
+		AttackBonus:  attackBonus,
+		DefenseBonus: defenseBonus,
+		HealthBonus:  healthBonus,
+	}
 	return e
 }
 
@@ -510,6 +471,98 @@ func (e *Entity) Heal(amount int) {
 	if e.Stats.Health > e.Stats.MaxHealth {
 		e.Stats.Health = e.Stats.MaxHealth
 	}
+}
+
+// EquipItem equips an item from inventory to the appropriate slot.
+// Returns the previously equipped item (or nil), and true if successful.
+func (e *Entity) EquipItem(itemID EntityID) (*Entity, bool) {
+	if e.Inventory == nil || e.Equipment == nil {
+		return nil, false
+	}
+
+	item := e.Inventory.GetItem(itemID)
+	if item == nil || item.Equippable == nil {
+		return nil, false
+	}
+
+	slot := item.Equippable.Slot
+	if slot == EquipSlotNone {
+		return nil, false
+	}
+
+	// Remove from inventory
+	e.Inventory.RemoveItem(itemID)
+
+	// Unequip current item in slot (if any) and add to inventory
+	previousItem := e.Equipment.ClearSlot(slot)
+	if previousItem != nil {
+		e.Inventory.AddItem(previousItem)
+	}
+
+	// Equip new item
+	e.Equipment.SetSlot(slot, item)
+
+	return previousItem, true
+}
+
+// UnequipItem unequips an item from a slot and adds it to inventory.
+// Returns true if successful.
+func (e *Entity) UnequipItem(slot EquipmentSlot) bool {
+	if e.Inventory == nil || e.Equipment == nil {
+		return false
+	}
+
+	item := e.Equipment.GetSlot(slot)
+	if item == nil {
+		return false
+	}
+
+	// Check if inventory has space
+	if e.Inventory.IsFull() {
+		return false
+	}
+
+	// Remove from equipment and add to inventory
+	e.Equipment.ClearSlot(slot)
+	e.Inventory.AddItem(item)
+
+	return true
+}
+
+// GetTotalAttack returns base attack plus equipment bonuses.
+func (e *Entity) GetTotalAttack() int {
+	if e.Stats == nil {
+		return 0
+	}
+	bonus := 0
+	if e.Equipment != nil {
+		bonus = e.Equipment.GetTotalAttackBonus()
+	}
+	return e.Stats.Attack + bonus
+}
+
+// GetTotalDefense returns base defense plus equipment bonuses.
+func (e *Entity) GetTotalDefense() int {
+	if e.Stats == nil {
+		return 0
+	}
+	bonus := 0
+	if e.Equipment != nil {
+		bonus = e.Equipment.GetTotalDefenseBonus()
+	}
+	return e.Stats.Defense + bonus
+}
+
+// GetEffectiveMaxHealth returns base max health plus equipment bonuses.
+func (e *Entity) GetEffectiveMaxHealth() int {
+	if e.Stats == nil {
+		return 0
+	}
+	bonus := 0
+	if e.Equipment != nil {
+		bonus = e.Equipment.GetTotalHealthBonus()
+	}
+	return e.Stats.MaxHealth + bonus
 }
 
 // EntityManager handles entity storage and lookup.
@@ -731,4 +784,51 @@ func (em *EntityManager) UpdateAnimation(deltaTime float64) {
 			}
 		}
 	}
+}
+
+// CreateItem creates a new item entity from an ItemType definition.
+func (em *EntityManager) CreateItem(itemType ItemType, x, y int) *Entity {
+	def, ok := ItemDefinitions[itemType]
+	if !ok {
+		return nil
+	}
+
+	item := em.CreateEntity(EntityTypeItem, def.Name).
+		WithPosition(x, y).
+		WithRenderable(def.Glyph, def.R, def.G, def.B, 255).
+		WithItem(def.Value, "", 0)
+
+	// Set stackable properties
+	if def.Stackable {
+		item.WithStackable(def.MaxStack)
+	}
+
+	// Add consumable component if applicable
+	if def.Category == ItemCategoryConsumable {
+		item.WithConsumable(ItemEffect{
+			HealAmount:   def.HealAmount,
+			DamageAmount: def.DamageAmount,
+			AttackBonus:  def.TempAttack,
+			DefenseBonus: def.TempDefense,
+		})
+	}
+
+	// Add equippable component if applicable
+	if def.Slot != EquipSlotNone {
+		item.WithEquippable(def.Slot, def.AttackBonus, def.DefenseBonus, def.HealthBonus)
+	}
+
+	return item
+}
+
+// CreateItemWithStack creates a stackable item with a specified stack count.
+func (em *EntityManager) CreateItemWithStack(itemType ItemType, x, y int, stackCount int) *Entity {
+	item := em.CreateItem(itemType, x, y)
+	if item != nil && item.Item != nil && item.Item.Stackable {
+		if stackCount > item.Item.MaxStack {
+			stackCount = item.Item.MaxStack
+		}
+		item.Item.StackCount = stackCount
+	}
+	return item
 }

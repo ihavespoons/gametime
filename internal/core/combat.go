@@ -11,13 +11,15 @@ type CombatResult struct {
 
 // CalculateDamage computes damage dealt from attacker to defender.
 // Uses the formula: damage = max(1, attack - defense/2)
+// Includes equipment bonuses when available.
 func CalculateDamage(attacker, defender *Entity) int {
 	if attacker.Stats == nil || defender.Stats == nil {
 		return 0
 	}
 
-	attack := attacker.Stats.Attack
-	defense := defender.Stats.Defense
+	// Use total attack and defense (includes equipment bonuses)
+	attack := attacker.GetTotalAttack()
+	defense := defender.GetTotalDefense()
 
 	damage := attack - defense/2
 	if damage < 1 {
