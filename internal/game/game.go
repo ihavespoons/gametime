@@ -19,10 +19,11 @@ type Game struct {
 	Height int
 
 	// Core systems
-	Entities *core.EntityManager
-	State    *core.StateManager
-	Input    *InputHandler
-	Renderer *Renderer
+	Entities    *core.EntityManager
+	State       *core.StateManager
+	Input       *InputHandler
+	Renderer    *Renderer
+	InventoryUI *InventoryUI
 
 	// Dungeon
 	Dungeon *dungeon.Dungeon
@@ -34,12 +35,13 @@ type Game struct {
 // New creates a new Game instance with default settings.
 func New() *Game {
 	g := &Game{
-		Width:    config.TilesX(),
-		Height:   config.TilesY(),
-		Entities: core.NewEntityManager(),
-		State:    core.NewStateManager(),
-		Input:    NewInputHandler(),
-		Renderer: NewRenderer(),
+		Width:       config.TilesX(),
+		Height:      config.TilesY(),
+		Entities:    core.NewEntityManager(),
+		State:       core.NewStateManager(),
+		Input:       NewInputHandler(),
+		Renderer:    NewRenderer(),
+		InventoryUI: NewInventoryUI(),
 	}
 	return g
 }
@@ -221,17 +223,29 @@ func (g *Game) updateGameOver(action core.Action) {
 func (g *Game) updateInventory(action core.Action) {
 	if action == core.ActionInventory || action == core.ActionCancel {
 		g.State.ToggleInventory()
+		g.InventoryUI.ResetSelection()
 		return
 	}
 
-	// Allow item actions in inventory view
+	// Handle navigation in inventory
+	if core.IsMovementAction(action) {
+		dir := core.GetDirection(action)
+		itemCount := 0
+		if g.Player != nil && g.Player.Inventory != nil {
+			itemCount = g.Player.Inventory.Count()
+		}
+		g.InventoryUI.MoveSelection(dir, itemCount)
+		return
+	}
+
+	// Allow item actions on selected item in inventory view
 	switch action {
 	case core.ActionUseItem:
-		g.handleUseItem()
+		g.handleUseSelectedItem()
 	case core.ActionDropItem:
-		g.handleDropItem()
+		g.handleDropSelectedItem()
 	case core.ActionEquipItem:
-		g.handleEquipItem()
+		g.handleEquipSelectedItem()
 	}
 }
 
@@ -324,10 +338,19 @@ func (g *Game) handlePickup() {
 	entitiesAtPos := g.Entities.GetEntitiesAt(g.Player.Position.X, g.Player.Position.Y)
 	for _, entity := range entitiesAtPos {
 		if entity.Type == core.EntityTypeItem && entity.ID != g.Player.ID {
-			if g.Player.PickupItem(entity) {
-				// Remove from world (position no longer matters since it's in inventory)
-				entity.Position = nil
-				g.State.AddMessage("Picked up " + entity.Name)
+			// Use AddToInventory which handles stacking properly
+			itemName := entity.Name
+			stackCount := 1
+			if entity.Item != nil && entity.Item.Stackable {
+				stackCount = entity.Item.StackCount
+			}
+
+			if g.Entities.AddToInventory(g.Player.ID, entity.ID) {
+				if stackCount > 1 {
+					g.State.AddMessage("Picked up " + itemName + " (x" + core.Itoa(stackCount) + ")")
+				} else {
+					g.State.AddMessage("Picked up " + itemName)
+				}
 				g.ProcessTurn()
 				return
 			}
@@ -413,6 +436,83 @@ func (g *Game) handleEquipItem() {
 		}
 	}
 	g.State.AddMessage("No equippable items in inventory.")
+}
+
+// handleUseSelectedItem uses the currently selected item in inventory UI.
+func (g *Game) handleUseSelectedItem() {
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	item := g.InventoryUI.GetSelectedItem(g.Player)
+	if item == nil {
+		g.State.AddMessage("No item selected.")
+		return
+	}
+
+	if item.Consumable == nil {
+		g.State.AddMessage("Cannot use " + item.Name)
+		return
+	}
+
+	if g.Player.UseItem(item.ID) {
+		g.State.AddMessage("You used " + item.Name)
+		// Adjust selection if item was removed
+		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
+			g.InventoryUI.SelectedIndex = max(0, g.Player.Inventory.Count()-1)
+		}
+	}
+}
+
+// handleDropSelectedItem drops the currently selected item in inventory UI.
+func (g *Game) handleDropSelectedItem() {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Position == nil {
+		return
+	}
+
+	item := g.InventoryUI.GetSelectedItem(g.Player)
+	if item == nil {
+		g.State.AddMessage("No item selected.")
+		return
+	}
+
+	if g.Entities.DropItem(g.Player.ID, item.ID) {
+		g.State.AddMessage("You dropped " + item.Name)
+		// Adjust selection if item was removed
+		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
+			g.InventoryUI.SelectedIndex = max(0, g.Player.Inventory.Count()-1)
+		}
+	}
+}
+
+// handleEquipSelectedItem equips the currently selected item in inventory UI.
+func (g *Game) handleEquipSelectedItem() {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Equipment == nil {
+		return
+	}
+
+	item := g.InventoryUI.GetSelectedItem(g.Player)
+	if item == nil {
+		g.State.AddMessage("No item selected.")
+		return
+	}
+
+	if item.Equippable == nil {
+		g.State.AddMessage("Cannot equip " + item.Name)
+		return
+	}
+
+	previousItem, success := g.Player.EquipItem(item.ID)
+	if success {
+		g.State.AddMessage("You equipped " + item.Name)
+		if previousItem != nil {
+			g.State.AddMessage("(Unequipped " + previousItem.Name + ")")
+		}
+		// Adjust selection if item was moved
+		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
+			g.InventoryUI.SelectedIndex = max(0, g.Player.Inventory.Count()-1)
+		}
+	}
 }
 
 // dropEnemyLoot drops loot from a killed enemy.
