@@ -284,9 +284,13 @@ func (g *Game) updateInventory(action core.Action) {
 		action = g.Input.GetInventoryAction()
 	}
 
+	// Handle mouse input for inventory
+	g.handleInventoryMouse()
+
 	if action == core.ActionInventory || action == core.ActionCancel {
 		g.State.ToggleInventory()
 		g.InventoryUI.ResetSelection()
+		g.InventoryUI.CancelDrag()
 		return
 	}
 
@@ -874,6 +878,175 @@ func (g *Game) handleUnequipSelectedItem() {
 		g.State.AddMessage("Unequipped " + item.Name)
 	} else {
 		g.State.AddMessage("Inventory is full, cannot unequip.")
+	}
+}
+
+// handleInventoryMouse handles mouse input for the inventory screen
+func (g *Game) handleInventoryMouse() {
+	if g.Player == nil {
+		return
+	}
+
+	mouseX, mouseY := g.Input.GetMousePosition()
+
+	// Update inventory UI mouse state (for hover and tooltips)
+	g.InventoryUI.UpdateMouse(mouseX, mouseY, g.Player)
+
+	// Handle drag start
+	if g.Input.IsLeftMouseJustPressed() && !g.InventoryUI.IsDragging() {
+		g.InventoryUI.StartDrag(mouseX, mouseY, g.Player)
+	}
+
+	// Handle drag end
+	if g.Input.IsLeftMouseJustReleased() && g.InventoryUI.IsDragging() {
+		actionType, sourceIndex, targetIndex, success := g.InventoryUI.EndDrag(mouseX, mouseY, g.Player)
+		if success {
+			g.handleInventoryDragAction(actionType, sourceIndex, targetIndex)
+		}
+	}
+
+	// Handle click selection (when not dragging)
+	if g.Input.IsLeftMouseJustPressed() && !g.InventoryUI.IsDragging() {
+		g.InventoryUI.HandleMouseClick(mouseX, mouseY, g.Player)
+	}
+}
+
+// handleInventoryDragAction processes the result of a drag-and-drop operation
+func (g *Game) handleInventoryDragAction(actionType, sourceIndex, targetIndex int) {
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	switch actionType {
+	case 1: // Swap inventory items
+		g.swapInventoryItems(sourceIndex, targetIndex)
+	case 2: // Equip from inventory (sourceIndex is inventory, targetIndex is slot)
+		g.equipFromInventoryToSlot(sourceIndex, targetIndex)
+	case 3: // Unequip to inventory (sourceIndex is equipment slot, targetIndex is inventory)
+		g.unequipToInventory(sourceIndex)
+	case 4: // Swap equipment slots (not typically used)
+		// Equipment to equipment swaps are not standard, ignore
+	}
+}
+
+// swapInventoryItems swaps two items in the inventory
+func (g *Game) swapInventoryItems(indexA, indexB int) {
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	items := g.Player.Inventory.Items
+	if indexA < 0 || indexB < 0 {
+		return
+	}
+
+	// Extend slice if needed
+	maxIndex := max(indexA, indexB)
+	for len(items) <= maxIndex {
+		items = append(items, nil)
+	}
+
+	// Swap
+	items[indexA], items[indexB] = items[indexB], items[indexA]
+	g.Player.Inventory.Items = items
+
+	// Remove trailing nils
+	g.cleanupInventory()
+}
+
+// cleanupInventory removes trailing nil entries from the inventory
+func (g *Game) cleanupInventory() {
+	if g.Player == nil || g.Player.Inventory == nil {
+		return
+	}
+
+	items := g.Player.Inventory.Items
+	lastNonNil := -1
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i] != nil {
+			lastNonNil = i
+			break
+		}
+	}
+	if lastNonNil < len(items)-1 {
+		g.Player.Inventory.Items = items[:lastNonNil+1]
+	}
+}
+
+// equipFromInventoryToSlot equips an item from inventory to a specific equipment slot
+func (g *Game) equipFromInventoryToSlot(inventoryIndex, slotIndex int) {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Equipment == nil {
+		return
+	}
+
+	if inventoryIndex < 0 || inventoryIndex >= len(g.Player.Inventory.Items) {
+		return
+	}
+
+	item := g.Player.Inventory.Items[inventoryIndex]
+	if item == nil || item.Equippable == nil {
+		g.State.AddMessage("Cannot equip that item.")
+		return
+	}
+
+	// Get the target slot from index
+	slots := []core.EquipmentSlot{
+		core.EquipSlotWeapon,
+		core.EquipSlotHead,
+		core.EquipSlotBody,
+		core.EquipSlotHands,
+		core.EquipSlotFeet,
+		core.EquipSlotAccessory,
+	}
+	if slotIndex < 0 || slotIndex >= len(slots) {
+		return
+	}
+	targetSlot := slots[slotIndex]
+
+	// Check if item matches the target slot
+	if item.Equippable.Slot != targetSlot {
+		g.State.AddMessage(item.Name + " cannot be equipped in that slot.")
+		return
+	}
+
+	// Equip the item
+	previousItem, success := g.Player.EquipItem(item.ID)
+	if success {
+		g.State.AddMessage("Equipped " + item.Name)
+		if previousItem != nil {
+			g.State.AddMessage("(Unequipped " + previousItem.Name + ")")
+		}
+	}
+}
+
+// unequipToInventory unequips an item from an equipment slot to inventory
+func (g *Game) unequipToInventory(slotIndex int) {
+	if g.Player == nil || g.Player.Inventory == nil || g.Player.Equipment == nil {
+		return
+	}
+
+	slots := []core.EquipmentSlot{
+		core.EquipSlotWeapon,
+		core.EquipSlotHead,
+		core.EquipSlotBody,
+		core.EquipSlotHands,
+		core.EquipSlotFeet,
+		core.EquipSlotAccessory,
+	}
+	if slotIndex < 0 || slotIndex >= len(slots) {
+		return
+	}
+	slot := slots[slotIndex]
+
+	item := g.Player.Equipment.GetSlot(slot)
+	if item == nil {
+		return
+	}
+
+	if g.Player.UnequipItem(slot) {
+		g.State.AddMessage("Unequipped " + item.Name)
+	} else {
+		g.State.AddMessage("Inventory is full.")
 	}
 }
 
