@@ -82,9 +82,17 @@ const (
 	AIActionAttack
 )
 
+// LineOfSightChecker is a function that returns true if there's a clear line of sight between two points.
+type LineOfSightChecker func(x1, y1, x2, y2 int) bool
+
 // DecideAction determines what action an enemy should take.
 // This is the main AI decision function.
 func DecideAction(enemy *Entity, player *Entity, canMoveTo func(x, y int) bool) AIAction {
+	return DecideActionWithLOS(enemy, player, canMoveTo, nil)
+}
+
+// DecideActionWithLOS determines what action an enemy should take, with line of sight checking.
+func DecideActionWithLOS(enemy *Entity, player *Entity, canMoveTo func(x, y int) bool, hasLOS LineOfSightChecker) AIAction {
 	if enemy == nil || enemy.Position == nil || enemy.AI == nil {
 		return AIAction{Type: AIActionIdle}
 	}
@@ -99,7 +107,7 @@ func DecideAction(enemy *Entity, player *Entity, canMoveTo func(x, y int) bool) 
 	// Calculate distance to player
 	dist := ManhattanDist(enemyX, enemyY, playerX, playerY)
 
-	// Check if adjacent to player (can attack)
+	// Check if adjacent to player (can attack) - always attack if adjacent
 	if dist == 1 {
 		return AIAction{
 			Type:   AIActionAttack,
@@ -107,23 +115,38 @@ func DecideAction(enemy *Entity, player *Entity, canMoveTo func(x, y int) bool) 
 		}
 	}
 
+	// Check line of sight if checker is provided
+	canSeePlayer := true
+	if hasLOS != nil {
+		canSeePlayer = hasLOS(enemyX, enemyY, playerX, playerY)
+	}
+
 	// Decide based on behavior
 	switch enemy.AI.Behavior {
 	case AIBehaviorChase:
-		return decideChaseAction(enemy, player, dist, canMoveTo)
+		return decideChaseActionWithLOS(enemy, player, dist, canMoveTo, canSeePlayer)
 	case AIBehaviorWander:
-		return decideWanderAction(enemy, player, dist, canMoveTo)
+		return decideWanderActionWithLOS(enemy, player, dist, canMoveTo, canSeePlayer)
 	case AIBehaviorGuard:
-		return decideGuardAction(enemy, player, dist, canMoveTo)
+		return decideGuardActionWithLOS(enemy, player, dist, canMoveTo, canSeePlayer)
 	default:
 		return AIAction{Type: AIActionIdle}
 	}
 }
 
 func decideChaseAction(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool) AIAction {
-	// Always chase the player if within detect range
-	if dist <= enemy.AI.DetectRange {
+	return decideChaseActionWithLOS(enemy, player, dist, canMoveTo, true)
+}
+
+func decideChaseActionWithLOS(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool, canSeePlayer bool) AIAction {
+	// Detect player if within range AND have line of sight
+	if dist <= enemy.AI.DetectRange && canSeePlayer {
 		enemy.AI.IsAggro = true
+	}
+
+	// Lose aggro if player is out of detect range for too long (only if can't see)
+	if dist > enemy.AI.DetectRange*2 && !canSeePlayer {
+		enemy.AI.IsAggro = false
 	}
 
 	if enemy.AI.IsAggro {
@@ -134,10 +157,14 @@ func decideChaseAction(enemy, player *Entity, dist int, canMoveTo func(x, y int)
 }
 
 func decideWanderAction(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool) AIAction {
-	// Chase if player is close
-	if dist <= enemy.AI.AggroRange {
+	return decideWanderActionWithLOS(enemy, player, dist, canMoveTo, true)
+}
+
+func decideWanderActionWithLOS(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool, canSeePlayer bool) AIAction {
+	// Chase if player is close AND visible
+	if dist <= enemy.AI.AggroRange && canSeePlayer {
 		enemy.AI.IsAggro = true
-	} else if dist > enemy.AI.DetectRange {
+	} else if dist > enemy.AI.DetectRange || !canSeePlayer {
 		enemy.AI.IsAggro = false
 	}
 
@@ -150,19 +177,27 @@ func decideWanderAction(enemy, player *Entity, dist int, canMoveTo func(x, y int
 }
 
 func decideGuardAction(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool) AIAction {
-	// Only chase if player is very close
-	if dist <= enemy.AI.AggroRange {
+	return decideGuardActionWithLOS(enemy, player, dist, canMoveTo, true)
+}
+
+func decideGuardActionWithLOS(enemy, player *Entity, dist int, canMoveTo func(x, y int) bool, canSeePlayer bool) AIAction {
+	// Only chase if player is very close AND visible
+	if dist <= enemy.AI.AggroRange && canSeePlayer {
 		enemy.AI.IsAggro = true
 		return moveToward(enemy, player.Position.X, player.Position.Y, canMoveTo)
 	}
 
-	// Return to home if too far
+	// Return to home if too far or can't see player
+	if !canSeePlayer || dist > enemy.AI.AggroRange {
+		enemy.AI.IsAggro = false
+	}
+
+	// Return to home if away from it
 	homeDist := ManhattanDist(enemy.Position.X, enemy.Position.Y, enemy.AI.HomeX, enemy.AI.HomeY)
 	if homeDist > 0 && !enemy.AI.IsAggro {
 		return moveToward(enemy, enemy.AI.HomeX, enemy.AI.HomeY, canMoveTo)
 	}
 
-	enemy.AI.IsAggro = false
 	return AIAction{Type: AIActionIdle}
 }
 

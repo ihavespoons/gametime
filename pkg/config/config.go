@@ -8,6 +8,8 @@ const (
 	ScreenHeight = 640
 	// TileSize is the size of each tile in pixels.
 	TileSize = 32
+	// VisionRadius is the maximum distance the player can see.
+	VisionRadius = 8
 )
 
 // TilesX returns the number of tiles that fit horizontally.

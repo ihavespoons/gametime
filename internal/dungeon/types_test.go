@@ -357,3 +357,219 @@ func TestDungeon_EmptyNavigation(t *testing.T) {
 	assert.False(t, dungeon.GoDown())
 	assert.False(t, dungeon.GoUp())
 }
+
+// Tests for visibility and fog of war
+
+func TestLevel_Visibility_InitialState(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// All tiles should start as not visible and not explored
+	for y := 0; y < level.Height; y++ {
+		for x := 0; x < level.Width; x++ {
+			assert.False(t, level.IsVisible(x, y), "Tile (%d,%d) should not be visible initially", x, y)
+			assert.False(t, level.IsExplored(x, y), "Tile (%d,%d) should not be explored initially", x, y)
+		}
+	}
+}
+
+func TestLevel_SetVisible(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Set a tile visible
+	level.SetVisible(5, 5)
+
+	assert.True(t, level.IsVisible(5, 5))
+	assert.True(t, level.IsExplored(5, 5))
+
+	// Adjacent tiles should still be hidden
+	assert.False(t, level.IsVisible(4, 5))
+	assert.False(t, level.IsVisible(6, 5))
+}
+
+func TestLevel_ClearVisible(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Set multiple tiles visible
+	level.SetVisible(3, 3)
+	level.SetVisible(5, 5)
+	level.SetVisible(7, 7)
+
+	// Clear visibility
+	level.ClearVisible()
+
+	// Tiles should no longer be visible but should still be explored
+	assert.False(t, level.IsVisible(3, 3))
+	assert.False(t, level.IsVisible(5, 5))
+	assert.False(t, level.IsVisible(7, 7))
+
+	assert.True(t, level.IsExplored(3, 3))
+	assert.True(t, level.IsExplored(5, 5))
+	assert.True(t, level.IsExplored(7, 7))
+}
+
+func TestLevel_IsOpaque(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Walls are opaque
+	assert.True(t, level.IsOpaque(5, 5))
+
+	// Floor is transparent
+	level.SetTile(5, 5, TileFloor)
+	assert.False(t, level.IsOpaque(5, 5))
+
+	// Corridor is transparent
+	level.SetTile(6, 5, TileCorridor)
+	assert.False(t, level.IsOpaque(6, 5))
+
+	// Door is opaque
+	level.SetTile(7, 5, TileDoor)
+	assert.True(t, level.IsOpaque(7, 5))
+
+	// Out of bounds is opaque
+	assert.True(t, level.IsOpaque(-1, -1))
+	assert.True(t, level.IsOpaque(100, 100))
+}
+
+func TestLevel_ComputeFOV_EmptyRoom(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create a small open room (floor only)
+	for y := 2; y < 13; y++ {
+		for x := 2; x < 13; x++ {
+			level.SetTile(x, y, TileFloor)
+		}
+	}
+
+	// Compute FOV from center with radius 5
+	level.ComputeFOV(7, 7, 5)
+
+	// Center should be visible
+	assert.True(t, level.IsVisible(7, 7))
+
+	// Tiles within radius should be visible
+	assert.True(t, level.IsVisible(7, 5))
+	assert.True(t, level.IsVisible(7, 9))
+	assert.True(t, level.IsVisible(5, 7))
+	assert.True(t, level.IsVisible(9, 7))
+
+	// Tiles outside radius should not be visible
+	assert.False(t, level.IsVisible(7, 1))
+	assert.False(t, level.IsVisible(7, 13))
+}
+
+func TestLevel_ComputeFOV_WallBlocking(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create a corridor with a wall blocking it
+	// Floor from x=2 to x=12 at y=7
+	for x := 2; x < 13; x++ {
+		level.SetTile(x, 7, TileFloor)
+	}
+	// Put a wall at x=7 to block LOS
+	level.SetTile(7, 7, TileWall)
+
+	// Compute FOV from left side of wall
+	level.ComputeFOV(4, 7, 10)
+
+	// Left side of wall should be visible
+	assert.True(t, level.IsVisible(4, 7))
+	assert.True(t, level.IsVisible(5, 7))
+	assert.True(t, level.IsVisible(6, 7))
+
+	// The wall itself should be visible
+	assert.True(t, level.IsVisible(7, 7))
+
+	// Right side of wall should NOT be visible (blocked)
+	assert.False(t, level.IsVisible(8, 7))
+	assert.False(t, level.IsVisible(9, 7))
+	assert.False(t, level.IsVisible(10, 7))
+}
+
+func TestLevel_HasLineOfSight_ClearPath(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create a clear corridor
+	for x := 2; x < 13; x++ {
+		level.SetTile(x, 7, TileFloor)
+	}
+
+	// Clear line of sight
+	assert.True(t, level.HasLineOfSight(3, 7, 11, 7))
+	assert.True(t, level.HasLineOfSight(11, 7, 3, 7)) // Reverse direction
+}
+
+func TestLevel_HasLineOfSight_BlockedByWall(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create a corridor with wall in middle
+	for x := 2; x < 13; x++ {
+		level.SetTile(x, 7, TileFloor)
+	}
+	level.SetTile(7, 7, TileWall)
+
+	// Line of sight should be blocked
+	assert.False(t, level.HasLineOfSight(3, 7, 11, 7))
+	assert.False(t, level.HasLineOfSight(11, 7, 3, 7))
+
+	// LOS to the wall itself should work
+	assert.True(t, level.HasLineOfSight(3, 7, 7, 7))
+}
+
+func TestLevel_HasLineOfSight_SamePosition(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Same position always has LOS
+	assert.True(t, level.HasLineOfSight(5, 5, 5, 5))
+}
+
+func TestLevel_HasLineOfSight_AdjacentPositions(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Adjacent floor tiles
+	level.SetTile(5, 5, TileFloor)
+	level.SetTile(6, 5, TileFloor)
+
+	assert.True(t, level.HasLineOfSight(5, 5, 6, 5))
+}
+
+func TestLevel_HasLineOfSight_DiagonalPath(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create an open area
+	for y := 2; y < 13; y++ {
+		for x := 2; x < 13; x++ {
+			level.SetTile(x, y, TileFloor)
+		}
+	}
+
+	// Diagonal line of sight
+	assert.True(t, level.HasLineOfSight(3, 3, 11, 11))
+	assert.True(t, level.HasLineOfSight(11, 3, 3, 11))
+}
+
+func TestLevel_ComputeFOV_PreservesExplored(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create an open room
+	for y := 2; y < 13; y++ {
+		for x := 2; x < 13; x++ {
+			level.SetTile(x, y, TileFloor)
+		}
+	}
+
+	// Compute FOV from one position
+	level.ComputeFOV(3, 7, 3)
+	assert.True(t, level.IsExplored(4, 7))
+	assert.True(t, level.IsExplored(5, 7))
+
+	// Move and compute new FOV
+	level.ComputeFOV(11, 7, 3)
+
+	// Old tiles should still be explored but not visible
+	assert.True(t, level.IsExplored(4, 7))
+	assert.False(t, level.IsVisible(4, 7))
+
+	// New tiles should be visible and explored
+	assert.True(t, level.IsVisible(10, 7))
+	assert.True(t, level.IsExplored(10, 7))
+}

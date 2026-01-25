@@ -113,13 +113,19 @@ type Level struct {
 	StairsUp      *Point // nil if no upstairs (first level)
 	StairsDown    *Point // nil if no downstairs (last level)
 	Depth         int    // 0-indexed level number
+	Visible       [][]bool // Currently visible tiles
+	Explored      [][]bool // Previously seen tiles (for fog of war)
 }
 
 // NewLevel creates a new empty level filled with walls
 func NewLevel(width, height, depth int) *Level {
 	tiles := make([][]TileType, height)
+	visible := make([][]bool, height)
+	explored := make([][]bool, height)
 	for y := range tiles {
 		tiles[y] = make([]TileType, width)
+		visible[y] = make([]bool, width)
+		explored[y] = make([]bool, width)
 		for x := range tiles[y] {
 			tiles[y][x] = TileWall
 		}
@@ -132,6 +138,8 @@ func NewLevel(width, height, depth int) *Level {
 		Rooms:     make([]Room, 0),
 		Corridors: make([]Corridor, 0),
 		Depth:     depth,
+		Visible:   visible,
+		Explored:  explored,
 	}
 }
 
@@ -235,6 +243,179 @@ func (l *Level) GetSpawnPoint() *Point {
 		return &center
 	}
 	return nil
+}
+
+// ClearVisible resets the visible map while preserving explored state.
+func (l *Level) ClearVisible() {
+	for y := 0; y < l.Height; y++ {
+		for x := 0; x < l.Width; x++ {
+			l.Visible[y][x] = false
+		}
+	}
+}
+
+// SetVisible marks a tile as visible and explored.
+func (l *Level) SetVisible(x, y int) {
+	if l.InBounds(x, y) {
+		l.Visible[y][x] = true
+		l.Explored[y][x] = true
+	}
+}
+
+// IsVisible returns true if the tile is currently visible.
+func (l *Level) IsVisible(x, y int) bool {
+	if !l.InBounds(x, y) {
+		return false
+	}
+	return l.Visible[y][x]
+}
+
+// IsExplored returns true if the tile has been seen before.
+func (l *Level) IsExplored(x, y int) bool {
+	if !l.InBounds(x, y) {
+		return false
+	}
+	return l.Explored[y][x]
+}
+
+// IsOpaque returns true if the tile blocks line of sight.
+func (l *Level) IsOpaque(x, y int) bool {
+	if !l.InBounds(x, y) {
+		return true
+	}
+	return !l.GetTile(x, y).IsTransparent()
+}
+
+// ComputeFOV calculates the field of view from a position using recursive shadowcasting.
+func (l *Level) ComputeFOV(originX, originY, visionRadius int) {
+	l.ClearVisible()
+
+	// The origin is always visible
+	l.SetVisible(originX, originY)
+
+	// Cast light in all 8 octants using the standard shadowcasting algorithm
+	for i := 0; i < 8; i++ {
+		l.castLight(originX, originY, 1, 1.0, 0.0, i, visionRadius)
+	}
+}
+
+// Multipliers for transforming coordinates to other octants
+var octantMultipliers = [8][4]int{
+	{1, 0, 0, 1},   // 0
+	{0, 1, 1, 0},   // 1
+	{0, -1, 1, 0},  // 2
+	{-1, 0, 0, 1},  // 3
+	{-1, 0, 0, -1}, // 4
+	{0, -1, -1, 0}, // 5
+	{0, 1, -1, 0},  // 6
+	{1, 0, 0, -1},  // 7
+}
+
+// castLight performs recursive shadowcasting for a single octant.
+func (l *Level) castLight(
+	ox, oy int,
+	row int,
+	startSlope, endSlope float64,
+	octant int,
+	radius int,
+) {
+	if startSlope < endSlope {
+		return
+	}
+
+	mult := octantMultipliers[octant]
+	nextStartSlope := startSlope
+
+	for j := row; j <= radius; j++ {
+		blocked := false
+		dy := -j
+
+		for dx := -j; dx <= 0; dx++ {
+			// Calculate slopes
+			lSlope := (float64(dx) - 0.5) / (float64(dy) + 0.5)
+			rSlope := (float64(dx) + 0.5) / (float64(dy) - 0.5)
+
+			if startSlope < rSlope {
+				continue
+			}
+			if endSlope > lSlope {
+				break
+			}
+
+			// Translate to map coordinates
+			ax := ox + dx*mult[0] + dy*mult[1]
+			ay := oy + dx*mult[2] + dy*mult[3]
+
+			// Check distance
+			if dx*dx+dy*dy <= radius*radius {
+				l.SetVisible(ax, ay)
+			}
+
+			if blocked {
+				if l.IsOpaque(ax, ay) {
+					nextStartSlope = rSlope
+				} else {
+					blocked = false
+					startSlope = nextStartSlope
+				}
+			} else {
+				if l.IsOpaque(ax, ay) && j < radius {
+					blocked = true
+					l.castLight(ox, oy, j+1, startSlope, lSlope, octant, radius)
+					nextStartSlope = rSlope
+				}
+			}
+		}
+		if blocked {
+			break
+		}
+	}
+}
+
+// HasLineOfSight checks if there's a clear line of sight between two points.
+func (l *Level) HasLineOfSight(x1, y1, x2, y2 int) bool {
+	dx := x2 - x1
+	if dx < 0 {
+		dx = -dx
+	}
+	dy := y2 - y1
+	if dy < 0 {
+		dy = -dy
+	}
+
+	sx := 1
+	sy := 1
+	if x1 > x2 {
+		sx = -1
+	}
+	if y1 > y2 {
+		sy = -1
+	}
+
+	err := dx - dy
+	x, y := x1, y1
+
+	for {
+		if (x != x1 || y != y1) && (x != x2 || y != y2) {
+			if l.IsOpaque(x, y) {
+				return false
+			}
+		}
+
+		if x == x2 && y == y2 {
+			return true
+		}
+
+		e2 := 2 * err
+		if e2 > -dy {
+			err -= dy
+			x += sx
+		}
+		if e2 < dx {
+			err += dx
+			y += sy
+		}
+	}
 }
 
 // Dungeon represents a complete multi-level dungeon

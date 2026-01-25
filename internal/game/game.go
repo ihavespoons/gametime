@@ -86,6 +86,9 @@ func (g *Game) InitGameWithSeed(seed int64) {
 	g.spawnEnemiesForCurrentLevel(seed)
 	g.spawnItemsForCurrentLevel(seed)
 
+	// Compute initial field of view
+	g.UpdateFOV()
+
 	g.State.StartGame()
 }
 
@@ -869,6 +872,9 @@ func (g *Game) onLevelChange(fromDepth, toDepth int) {
 	seed := time.Now().UnixNano() + int64(toDepth*1000)
 	g.spawnEnemiesForCurrentLevel(seed)
 	g.spawnItemsForCurrentLevel(seed)
+
+	// Update field of view for the new level
+	g.UpdateFOV()
 }
 
 // ProcessTurn advances the turn state and processes enemy actions.
@@ -878,6 +884,9 @@ func (g *Game) ProcessTurn() {
 
 	// Process all enemy actions
 	g.processEnemyTurns()
+
+	// Update field of view after player and enemies have moved
+	g.UpdateFOV()
 
 	g.State.AdvanceTurn() // EnemyAction -> PlayerInput (increments turn number)
 }
@@ -894,8 +903,8 @@ func (g *Game) processEnemyTurns() {
 			continue
 		}
 
-		// Decide what action to take
-		action := core.DecideAction(enemy, g.Player, g.canEnemyMoveTo)
+		// Decide what action to take, using line of sight checks
+		action := core.DecideActionWithLOS(enemy, g.Player, g.canEnemyMoveTo, g.hasLineOfSight)
 
 		switch action.Type {
 		case core.AIActionMove:
@@ -910,6 +919,18 @@ func (g *Game) processEnemyTurns() {
 			return
 		}
 	}
+}
+
+// hasLineOfSight checks if there's a clear line of sight between two points in the current level.
+func (g *Game) hasLineOfSight(x1, y1, x2, y2 int) bool {
+	if g.Dungeon == nil {
+		return true
+	}
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return true
+	}
+	return level.HasLineOfSight(x1, y1, x2, y2)
 }
 
 // canEnemyMoveTo checks if an enemy can move to a position.
@@ -979,6 +1000,18 @@ func (g *Game) GetCurrentDepth() int {
 		return 0
 	}
 	return g.Dungeon.CurrentLevel
+}
+
+// UpdateFOV recalculates the field of view from the player's position.
+func (g *Game) UpdateFOV() {
+	if g.Player == nil || g.Player.Position == nil || g.Dungeon == nil {
+		return
+	}
+	level := g.Dungeon.GetCurrentLevel()
+	if level == nil {
+		return
+	}
+	level.ComputeFOV(g.Player.Position.X, g.Player.Position.Y, config.VisionRadius)
 }
 
 // Draw renders the game screen. Called every frame.
