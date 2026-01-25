@@ -7,21 +7,49 @@ import (
 )
 
 func TestCalculateDamage(t *testing.T) {
+	// Damage formula: attack + strength/2 - defense/2
+	// WithStats sets strength = attack by default
 	tests := []struct {
 		name           string
 		attackerAtk    int
 		defenderDef    int
 		expectedDamage int
 	}{
-		{"normal damage", 10, 4, 8},   // 10 - 4/2 = 8
-		{"high defense", 10, 20, 1},   // 10 - 20/2 = 0, minimum 1
-		{"zero defense", 10, 0, 10},   // 10 - 0/2 = 10
+		{"normal damage", 10, 4, 13},  // 10 + 10/2 - 4/2 = 10 + 5 - 2 = 13
+		{"high defense", 10, 30, 1},   // 10 + 10/2 - 30/2 = 10 + 5 - 15 = 0, minimum 1
+		{"zero defense", 10, 0, 15},   // 10 + 10/2 - 0/2 = 15
 		{"minimum damage", 5, 100, 1}, // Ensure minimum of 1
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			attacker := NewEntity(1, EntityTypePlayer, "Attacker").WithStats(100, tt.attackerAtk, 0)
+			defender := NewEntity(2, EntityTypeEnemy, "Defender").WithStats(100, 0, tt.defenderDef)
+
+			damage := CalculateDamage(attacker, defender)
+			assert.Equal(t, tt.expectedDamage, damage)
+		})
+	}
+}
+
+func TestCalculateDamage_WithExplicitStrength(t *testing.T) {
+	// Test with explicitly set strength values
+	tests := []struct {
+		name           string
+		attack         int
+		strength       int
+		defenderDef    int
+		expectedDamage int
+	}{
+		{"strength bonus adds damage", 10, 20, 4, 18},   // 10 + 20/2 - 4/2 = 10 + 10 - 2 = 18
+		{"low strength less damage", 10, 2, 4, 9},       // 10 + 2/2 - 4/2 = 10 + 1 - 2 = 9
+		{"zero strength attack only", 10, 0, 4, 8},      // 10 + 0/2 - 4/2 = 10 - 2 = 8
+		{"high strength high damage", 10, 40, 0, 30},    // 10 + 40/2 - 0 = 30
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			attacker := NewEntity(1, EntityTypePlayer, "Attacker").WithFullStats(100, tt.attack, 0, tt.strength)
 			defender := NewEntity(2, EntityTypeEnemy, "Defender").WithStats(100, 0, tt.defenderDef)
 
 			damage := CalculateDamage(attacker, defender)
@@ -47,11 +75,12 @@ func TestAttack(t *testing.T) {
 
 		assert.Equal(t, attacker, result.Attacker)
 		assert.Equal(t, defender, result.Defender)
-		assert.Equal(t, 8, result.Damage) // 10 - 4/2 = 8
+		// Damage: attack + strength/2 - defense/2 = 10 + 10/2 - 4/2 = 10 + 5 - 2 = 13
+		assert.Equal(t, 13, result.Damage)
 		assert.False(t, result.DefenderDied)
-		assert.Equal(t, 92, defender.Stats.Health)
+		assert.Equal(t, 87, defender.Stats.Health)
 		assert.Contains(t, result.Message, "Hero attacks Goblin")
-		assert.Contains(t, result.Message, "8 damage")
+		assert.Contains(t, result.Message, "13 damage")
 	})
 
 	t.Run("attack that kills defender", func(t *testing.T) {
@@ -327,31 +356,31 @@ func TestCalculateDamageWithModifiers(t *testing.T) {
 	attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
 	defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(100, 5, 4)
 
-	// Normal damage
+	// Normal damage: attack + strength/2 - defense/2 = 10 + 10/2 - 4/2 = 10 + 5 - 2 = 13
 	normalDamage := CalculateDamageWithModifiers(attacker, defender, false)
-	assert.Equal(t, 8, normalDamage) // 10 - 4/2 = 8
+	assert.Equal(t, 13, normalDamage)
 
-	// Defending reduces damage by 50%
+	// Defending reduces damage by 50%: 13 / 2 = 6
 	defendingDamage := CalculateDamageWithModifiers(attacker, defender, true)
-	assert.Equal(t, 4, defendingDamage) // 8 / 2 = 4
+	assert.Equal(t, 6, defendingDamage)
 }
 
 func TestAttackWithModifiers(t *testing.T) {
 	attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
 	defender := NewEntity(2, EntityTypeEnemy, "Goblin").WithStats(100, 5, 4)
 
-	// Normal attack
+	// Normal attack: damage = 10 + 10/2 - 4/2 = 13
 	result := AttackWithModifiers(attacker, defender, false)
 	assert.False(t, result.WasBlocked)
-	assert.Equal(t, 8, result.Damage)
+	assert.Equal(t, 13, result.Damage)
 
 	// Restore defender
 	defender.Stats.Health = 100
 
-	// Attack while defending
+	// Attack while defending: 13 / 2 = 6
 	result = AttackWithModifiers(attacker, defender, true)
 	assert.True(t, result.WasBlocked)
-	assert.Equal(t, 4, result.Damage)
+	assert.Equal(t, 6, result.Damage)
 	assert.Contains(t, result.Message, "blocked")
 }
 
@@ -429,10 +458,10 @@ func TestCalculateDamage_WithEquipment(t *testing.T) {
 
 		defender := NewEntity(3, EntityTypeEnemy, "Goblin").WithStats(100, 5, 4)
 
-		// With weapon: attack = 10 + 5 = 15, defense = 4
-		// Damage = 15 - 4/2 = 15 - 2 = 13
+		// With weapon: attack = 10 + 5 = 15, strength = 10, defense = 4
+		// Damage = 15 + 10/2 - 4/2 = 15 + 5 - 2 = 18
 		damage := CalculateDamage(attacker, defender)
-		assert.Equal(t, 13, damage)
+		assert.Equal(t, 18, damage)
 	})
 
 	t.Run("defender with armor bonus", func(t *testing.T) {
@@ -445,10 +474,10 @@ func TestCalculateDamage_WithEquipment(t *testing.T) {
 		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 6}
 		defender.Equipment.SetSlot(EquipSlotBody, armor)
 
-		// Defense = 4 + 6 = 10
-		// Damage = 10 - 10/2 = 10 - 5 = 5
+		// Attack = 10, Strength = 10, Defense = 4 + 6 = 10
+		// Damage = 10 + 10/2 - 10/2 = 10 + 5 - 5 = 10
 		damage := CalculateDamage(attacker, defender)
-		assert.Equal(t, 5, damage)
+		assert.Equal(t, 10, damage)
 	})
 
 	t.Run("both attacker and defender with equipment", func(t *testing.T) {
@@ -466,10 +495,10 @@ func TestCalculateDamage_WithEquipment(t *testing.T) {
 		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 8}
 		defender.Equipment.SetSlot(EquipSlotBody, armor)
 
-		// Attack = 10 + 10 = 20, Defense = 6 + 8 = 14
-		// Damage = 20 - 14/2 = 20 - 7 = 13
+		// Attack = 10 + 10 = 20, Strength = 10, Defense = 6 + 8 = 14
+		// Damage = 20 + 10/2 - 14/2 = 20 + 5 - 7 = 18
 		damage := CalculateDamage(attacker, defender)
-		assert.Equal(t, 13, damage)
+		assert.Equal(t, 18, damage)
 	})
 
 	t.Run("high armor reduces to minimum damage", func(t *testing.T) {
@@ -482,8 +511,8 @@ func TestCalculateDamage_WithEquipment(t *testing.T) {
 		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 40}
 		defender.Equipment.SetSlot(EquipSlotBody, armor)
 
-		// Attack = 5, Defense = 10 + 40 = 50
-		// Damage = 5 - 50/2 = 5 - 25 = -20, minimum is 1
+		// Attack = 5, Strength = 5, Defense = 10 + 40 = 50
+		// Damage = 5 + 5/2 - 50/2 = 5 + 2 - 25 = -18, minimum is 1
 		damage := CalculateDamage(attacker, defender)
 		assert.Equal(t, 1, damage)
 	})
@@ -508,10 +537,10 @@ func TestCalculateDamage_WithEquipment(t *testing.T) {
 
 		defender := NewEntity(5, EntityTypeEnemy, "Goblin").WithStats(100, 5, 0)
 
-		// Attack = 10 + 5 + 3 + 2 = 20, Defense = 0
-		// Damage = 20 - 0 = 20
+		// Attack = 10 + 5 + 3 + 2 = 20, Strength = 10, Defense = 0
+		// Damage = 20 + 10/2 - 0 = 25
 		damage := CalculateDamage(attacker, defender)
-		assert.Equal(t, 20, damage)
+		assert.Equal(t, 25, damage)
 	})
 }
 
@@ -528,10 +557,10 @@ func TestAttack_WithEquipment(t *testing.T) {
 
 		result := Attack(attacker, defender)
 
-		// Attack = 10 + 8 = 18, Defense = 4
-		// Damage = 18 - 4/2 = 18 - 2 = 16
-		assert.Equal(t, 16, result.Damage)
-		assert.Equal(t, 34, defender.Stats.Health) // 50 - 16 = 34
+		// Attack = 10 + 8 = 18, Strength = 10, Defense = 4
+		// Damage = 18 + 10/2 - 4/2 = 18 + 5 - 2 = 21
+		assert.Equal(t, 21, result.Damage)
+		assert.Equal(t, 29, defender.Stats.Health) // 50 - 21 = 29
 		assert.False(t, result.DefenderDied)
 	})
 
@@ -547,9 +576,9 @@ func TestAttack_WithEquipment(t *testing.T) {
 
 		result := Attack(attacker, defender)
 
-		// Attack = 15 + 20 = 35, Defense = 4
-		// Damage = 35 - 4/2 = 35 - 2 = 33
-		assert.Equal(t, 33, result.Damage)
+		// Attack = 15 + 20 = 35, Strength = 15, Defense = 4
+		// Damage = 35 + 15/2 - 4/2 = 35 + 7 - 2 = 40
+		assert.Equal(t, 40, result.Damage)
 		assert.True(t, result.DefenderDied)
 		assert.False(t, defender.IsAlive())
 	})
@@ -601,8 +630,9 @@ func TestCombatWithFullEquipmentSet(t *testing.T) {
 		enemy := NewEntity(2, EntityTypeEnemy, "Orc").WithStats(100, 8, 4)
 
 		result := Attack(player, enemy)
-		// Damage = 18 - 4/2 = 18 - 2 = 16
-		assert.Equal(t, 16, result.Damage)
+		// Attack = 18, Strength = 10, Defense = 4
+		// Damage = 18 + 10/2 - 4/2 = 18 + 5 - 2 = 21
+		assert.Equal(t, 21, result.Damage)
 	})
 }
 
@@ -617,11 +647,11 @@ func TestAttackWithModifiers_AndEquipment(t *testing.T) {
 		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 10}
 		defender.Equipment.SetSlot(EquipSlotBody, armor)
 
-		// Defense = 10 + 10 = 20
-		// Base damage = 15 - 20/2 = 15 - 10 = 5
-		// Defending: 5 / 2 = 2 (minimum 1 not applied, 2 >= 1)
+		// Attack = 15, Strength = 15, Defense = 10 + 10 = 20
+		// Base damage = 15 + 15/2 - 20/2 = 15 + 7 - 10 = 12
+		// Defending: 12 / 2 = 6
 		result := AttackWithModifiers(attacker, defender, true)
-		assert.Equal(t, 2, result.Damage)
+		assert.Equal(t, 6, result.Damage)
 		assert.True(t, result.WasBlocked)
 	})
 }

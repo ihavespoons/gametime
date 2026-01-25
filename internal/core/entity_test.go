@@ -572,7 +572,209 @@ func TestEntity_GainExperience(t *testing.T) {
 		assert.Equal(t, 110, entity.Stats.Health)
 		assert.Equal(t, 12, entity.Stats.Attack)
 		assert.Equal(t, 6, entity.Stats.Defense)
+		assert.Equal(t, 12, entity.Stats.Strength) // Strength also increases on level up
 	})
+}
+
+// Tests for Strength stat
+func TestEntity_WithStats_Strength(t *testing.T) {
+	t.Run("WithStats sets strength to attack value by default", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 15, 5)
+		assert.Equal(t, 15, entity.Stats.Strength)
+	})
+
+	t.Run("WithFullStats sets explicit strength value", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithFullStats(100, 10, 5, 20)
+		assert.Equal(t, 100, entity.Stats.MaxHealth)
+		assert.Equal(t, 100, entity.Stats.Health)
+		assert.Equal(t, 10, entity.Stats.Attack)
+		assert.Equal(t, 5, entity.Stats.Defense)
+		assert.Equal(t, 20, entity.Stats.Strength)
+	})
+}
+
+func TestEntity_GetStrength(t *testing.T) {
+	t.Run("returns 0 without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		assert.Equal(t, 0, entity.GetStrength())
+	})
+
+	t.Run("returns strength value with stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithFullStats(100, 10, 5, 15)
+		assert.Equal(t, 15, entity.GetStrength())
+	})
+}
+
+func TestEntity_GetTotalStrength(t *testing.T) {
+	t.Run("returns 0 without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		assert.Equal(t, 0, entity.GetTotalStrength())
+	})
+
+	t.Run("returns base strength value", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithFullStats(100, 10, 5, 20)
+		assert.Equal(t, 20, entity.GetTotalStrength())
+	})
+}
+
+// Tests for PlayerStats
+func TestEntity_GetPlayerStats(t *testing.T) {
+	t.Run("returns nil without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		assert.Nil(t, entity.GetPlayerStats())
+	})
+
+	t.Run("returns basic stats without experience", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 10, 5)
+		ps := entity.GetPlayerStats()
+
+		assert.NotNil(t, ps)
+		assert.Equal(t, 100, ps.Health)
+		assert.Equal(t, 100, ps.MaxHealth)
+		assert.Equal(t, 10, ps.Attack)
+		assert.Equal(t, 5, ps.Defense)
+		assert.Equal(t, 10, ps.Strength) // Defaults to attack
+		assert.Equal(t, 0, ps.Level)     // No experience component
+		assert.Equal(t, 0, ps.Experience)
+	})
+
+	t.Run("returns full stats with experience", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").
+			WithStats(100, 10, 5).
+			WithExperience()
+		entity.GainExperience(50) // Add some XP without leveling
+
+		ps := entity.GetPlayerStats()
+
+		assert.NotNil(t, ps)
+		assert.Equal(t, 100, ps.Health)
+		assert.Equal(t, 100, ps.MaxHealth)
+		assert.Equal(t, 10, ps.Attack)
+		assert.Equal(t, 5, ps.Defense)
+		assert.Equal(t, 10, ps.Strength)
+		assert.Equal(t, 1, ps.Level)
+		assert.Equal(t, 50, ps.Experience)
+		assert.Equal(t, 100, ps.ExpToNextLvl)
+		assert.InDelta(t, 50.0, ps.ExpPercentage, 0.01)
+	})
+
+	t.Run("includes equipment bonuses in effective stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").
+			WithStats(100, 10, 5).
+			WithEquipment()
+
+		// Create and equip a weapon with bonuses
+		weapon := NewEntity(2, EntityTypeItem, "Sword").
+			WithEquippable(EquipSlotWeapon, 5, 2, 10)
+		entity.Equipment.SetSlot(EquipSlotWeapon, weapon)
+
+		ps := entity.GetPlayerStats()
+
+		assert.Equal(t, 10, ps.Attack)                   // Base attack
+		assert.Equal(t, 15, ps.EffectiveAttack)          // Base + equipment bonus
+		assert.Equal(t, 5, ps.Defense)                   // Base defense
+		assert.Equal(t, 7, ps.EffectiveDefense)          // Base + equipment bonus
+		assert.Equal(t, 100, ps.MaxHealth)               // Base max health
+		assert.Equal(t, 110, ps.EffectiveMaxHealth)      // Base + equipment bonus
+	})
+}
+
+func TestEntity_GetHealthPercentage(t *testing.T) {
+	t.Run("returns 0 without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		assert.Equal(t, 0.0, entity.GetHealthPercentage())
+	})
+
+	t.Run("returns 100 at full health", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 10, 5)
+		assert.InDelta(t, 100.0, entity.GetHealthPercentage(), 0.01)
+	})
+
+	t.Run("returns correct percentage when damaged", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 10, 5)
+		entity.TakeDamage(30)
+		assert.InDelta(t, 70.0, entity.GetHealthPercentage(), 0.01)
+	})
+
+	t.Run("returns 0 when dead", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 10, 5)
+		entity.TakeDamage(100)
+		assert.Equal(t, 0.0, entity.GetHealthPercentage())
+	})
+}
+
+func TestEntity_GetExperiencePercentage(t *testing.T) {
+	t.Run("returns 0 without experience component", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithStats(100, 10, 5)
+		assert.Equal(t, 0.0, entity.GetExperiencePercentage())
+	})
+
+	t.Run("returns 0 with no experience", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").WithExperience()
+		assert.Equal(t, 0.0, entity.GetExperiencePercentage())
+	})
+
+	t.Run("returns correct percentage", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").
+			WithStats(100, 10, 5).
+			WithExperience()
+		entity.GainExperience(75)
+		assert.InDelta(t, 75.0, entity.GetExperiencePercentage(), 0.01)
+	})
+}
+
+func TestEntity_GetLevel(t *testing.T) {
+	t.Run("returns 1 without experience component", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test")
+		assert.Equal(t, 1, entity.GetLevel())
+	})
+
+	t.Run("returns correct level", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Test").
+			WithStats(100, 10, 5).
+			WithExperience()
+		entity.GainExperience(100) // Level 2
+		entity.GainExperience(150) // Level 3
+		assert.Equal(t, 3, entity.GetLevel())
+	})
+}
+
+// Tests for multiple level ups and stat progression
+func TestEntity_MultiLevelProgression(t *testing.T) {
+	entity := NewEntity(1, EntityTypePlayer, "Test").
+		WithStats(100, 10, 5).
+		WithExperience()
+
+	// Initial stats
+	assert.Equal(t, 100, entity.Stats.MaxHealth)
+	assert.Equal(t, 10, entity.Stats.Attack)
+	assert.Equal(t, 5, entity.Stats.Defense)
+	assert.Equal(t, 10, entity.Stats.Strength)
+	assert.Equal(t, 1, entity.Experience.Level)
+
+	// Level up to 2 (need 100 XP)
+	entity.GainExperience(100)
+	assert.Equal(t, 2, entity.Experience.Level)
+	assert.Equal(t, 110, entity.Stats.MaxHealth)
+	assert.Equal(t, 12, entity.Stats.Attack)
+	assert.Equal(t, 6, entity.Stats.Defense)
+	assert.Equal(t, 12, entity.Stats.Strength)
+
+	// Level up to 3 (need 150 XP)
+	entity.GainExperience(150)
+	assert.Equal(t, 3, entity.Experience.Level)
+	assert.Equal(t, 120, entity.Stats.MaxHealth)
+	assert.Equal(t, 14, entity.Stats.Attack)
+	assert.Equal(t, 7, entity.Stats.Defense)
+	assert.Equal(t, 14, entity.Stats.Strength)
+
+	// Level up to 4 (need 225 XP)
+	entity.GainExperience(225)
+	assert.Equal(t, 4, entity.Experience.Level)
+	assert.Equal(t, 130, entity.Stats.MaxHealth)
+	assert.Equal(t, 16, entity.Stats.Attack)
+	assert.Equal(t, 8, entity.Stats.Defense)
+	assert.Equal(t, 16, entity.Stats.Strength)
 }
 
 // Tests for Inventory component

@@ -16,6 +16,7 @@ type Stats struct {
 	Health    int
 	Attack    int
 	Defense   int
+	Strength  int // Base strength that contributes to physical damage
 }
 
 // Experience tracks leveling progress.
@@ -56,6 +57,107 @@ func (exp *Experience) LevelUp() int {
 	// Increase XP needed for next level by 50%
 	exp.ToNextLvl = exp.ToNextLvl + exp.ToNextLvl/2
 	return exp.Level
+}
+
+// PlayerStats provides a consolidated view of all player statistics.
+// This struct is used for UI display and stat queries.
+type PlayerStats struct {
+	// Core stats
+	Health       int
+	MaxHealth    int
+	Attack       int
+	Defense      int
+	Strength     int
+
+	// Effective stats (including equipment bonuses)
+	EffectiveHealth    int
+	EffectiveMaxHealth int
+	EffectiveAttack    int
+	EffectiveDefense   int
+
+	// Level and experience
+	Level         int
+	Experience    int
+	ExpToNextLvl  int
+	ExpPercentage float64
+}
+
+// GetPlayerStats returns a consolidated view of all player statistics.
+// Returns nil if the entity doesn't have the required components.
+func (e *Entity) GetPlayerStats() *PlayerStats {
+	if e.Stats == nil {
+		return nil
+	}
+
+	ps := &PlayerStats{
+		Health:             e.Stats.Health,
+		MaxHealth:          e.Stats.MaxHealth,
+		Attack:             e.Stats.Attack,
+		Defense:            e.Stats.Defense,
+		Strength:           e.Stats.Strength,
+		EffectiveHealth:    e.Stats.Health,
+		EffectiveMaxHealth: e.GetEffectiveMaxHealth(),
+		EffectiveAttack:    e.GetTotalAttack(),
+		EffectiveDefense:   e.GetTotalDefense(),
+	}
+
+	// Add experience info if available
+	if e.Experience != nil {
+		ps.Level = e.Experience.Level
+		ps.Experience = e.Experience.Current
+		ps.ExpToNextLvl = e.Experience.ToNextLvl
+		if ps.ExpToNextLvl > 0 {
+			ps.ExpPercentage = float64(ps.Experience) / float64(ps.ExpToNextLvl) * 100.0
+		}
+	}
+
+	return ps
+}
+
+// GetHealthPercentage returns the current health as a percentage of effective max health.
+func (e *Entity) GetHealthPercentage() float64 {
+	maxHealth := e.GetEffectiveMaxHealth()
+	if maxHealth <= 0 {
+		return 0.0
+	}
+	if e.Stats == nil {
+		return 0.0
+	}
+	return float64(e.Stats.Health) / float64(maxHealth) * 100.0
+}
+
+// GetExperiencePercentage returns the current experience progress as a percentage.
+func (e *Entity) GetExperiencePercentage() float64 {
+	if e.Experience == nil || e.Experience.ToNextLvl <= 0 {
+		return 0.0
+	}
+	return float64(e.Experience.Current) / float64(e.Experience.ToNextLvl) * 100.0
+}
+
+// GetLevel returns the entity's current level, or 1 if no experience component.
+func (e *Entity) GetLevel() int {
+	if e.Experience == nil {
+		return 1
+	}
+	return e.Experience.Level
+}
+
+// GetStrength returns the entity's strength stat, or 0 if no stats.
+func (e *Entity) GetStrength() int {
+	if e.Stats == nil {
+		return 0
+	}
+	return e.Stats.Strength
+}
+
+// GetTotalStrength returns base strength plus any equipment bonuses.
+// Note: Currently equipment doesn't have strength bonus, but this is extensible.
+func (e *Entity) GetTotalStrength() int {
+	if e.Stats == nil {
+		return 0
+	}
+	// Future: add equipment strength bonuses here
+	return e.Stats.Strength
 }
 
 // Inventory holds items for an entity.
@@ -220,12 +322,26 @@ func (e *Entity) WithPosition(x, y int) *Entity {
 }
 
 // WithStats adds stats component to the entity.
+// For backwards compatibility, strength defaults to attack value.
 func (e *Entity) WithStats(maxHealth, attack, defense int) *Entity {
 	e.Stats = &Stats{
 		MaxHealth: maxHealth,
 		Health:    maxHealth,
 		Attack:    attack,
 		Defense:   defense,
+		Strength:  attack, // Default strength to attack for backwards compatibility
+	}
+	return e
+}
+
+// WithFullStats adds stats component with explicit strength value.
+func (e *Entity) WithFullStats(maxHealth, attack, defense, strength int) *Entity {
+	e.Stats = &Stats{
+		MaxHealth: maxHealth,
+		Health:    maxHealth,
+		Attack:    attack,
+		Defense:   defense,
+		Strength:  strength,
 	}
 	return e
 }
@@ -391,6 +507,7 @@ func (e *Entity) GainExperience(amount int) (bool, int) {
 			e.Stats.Health += 10
 			e.Stats.Attack += 2
 			e.Stats.Defense += 1
+			e.Stats.Strength += 2
 		}
 		return true, newLevel
 	}
