@@ -32,11 +32,11 @@ type InventoryUI struct {
 	CellMargin int // Margin between cells
 
 	// Pre-rendered images
-	cellBackground     *ebiten.Image
-	cellSelected       *ebiten.Image
-	cellEmpty          *ebiten.Image
-	panelBackground    *ebiten.Image
-	detailBackground   *ebiten.Image
+	cellBackground      *ebiten.Image
+	cellSelected        *ebiten.Image
+	cellEmpty           *ebiten.Image
+	panelBackground     *ebiten.Image
+	detailBackground    *ebiten.Image
 	equipmentBackground *ebiten.Image
 }
 

@@ -26,6 +26,11 @@ type Game struct {
 	InventoryUI *InventoryUI
 	Assets      *AssetManager
 
+	// UI components
+	HUD      *HUD
+	Menu     *MenuUI
+	CombatUI *CombatUI
+
 	// Dungeon
 	Dungeon *dungeon.Dungeon
 
@@ -44,6 +49,9 @@ func New() *Game {
 		Renderer:    NewRenderer(),
 		InventoryUI: NewInventoryUI(),
 		Assets:      NewAssetManager(DefaultAssetPath()),
+		HUD:         NewHUD(),
+		Menu:        NewMenuUI(),
+		CombatUI:    NewCombatUI(),
 	}
 
 	// Load default assets and transfer to renderer
@@ -64,6 +72,9 @@ func NewWithAssetPath(assetPath string) *Game {
 		Renderer:    NewRenderer(),
 		InventoryUI: NewInventoryUI(),
 		Assets:      NewAssetManager(assetPath),
+		HUD:         NewHUD(),
+		Menu:        NewMenuUI(),
+		CombatUI:    NewCombatUI(),
 	}
 
 	// Load default assets and transfer to renderer

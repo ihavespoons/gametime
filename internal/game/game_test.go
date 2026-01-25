@@ -31,6 +31,12 @@ func TestNew(t *testing.T) {
 	assert.NotNil(t, g.State)
 	assert.NotNil(t, g.Input)
 	assert.Nil(t, g.Player) // Player not created until InitGame
+
+	// Verify UI components are initialized
+	assert.NotNil(t, g.HUD, "HUD should be initialized")
+	assert.NotNil(t, g.Menu, "Menu should be initialized")
+	assert.NotNil(t, g.CombatUI, "CombatUI should be initialized")
+	assert.NotNil(t, g.InventoryUI, "InventoryUI should be initialized")
 }
 
 func TestGame_InitGame(t *testing.T) {
@@ -330,8 +336,8 @@ func TestGame_StateTransitions_MovementAdvancesTurn(t *testing.T) {
 
 func TestMovement_GridBased_CardinalDirections(t *testing.T) {
 	tests := []struct {
-		name     string
-		action   core.Action
+		name       string
+		action     core.Action
 		expectedDX int
 		expectedDY int
 	}{
@@ -364,7 +370,7 @@ func TestMovement_GridBased_CardinalDirections(t *testing.T) {
 			// Ensure target position is walkable
 			level := g.Dungeon.GetCurrentLevel()
 			if level != nil {
-				level.SetTile(startX, startY, 1) // TileFloor
+				level.SetTile(startX, startY, 1)   // TileFloor
 				level.SetTile(targetX, targetY, 1) // TileFloor
 			}
 
@@ -441,7 +447,7 @@ func TestMovement_WallCollision_BlocksMovement(t *testing.T) {
 	// Place a wall to the right of the player
 	level := g.Dungeon.GetCurrentLevel()
 	assert.NotNil(t, level)
-	level.SetTile(startX, startY, 1) // Floor where player stands
+	level.SetTile(startX, startY, 1)   // Floor where player stands
 	level.SetTile(startX+1, startY, 0) // Wall to the right (TileWall = 0)
 
 	// Attempt to move right into wall
@@ -478,7 +484,7 @@ func TestMovement_WallCollision_AllDirections(t *testing.T) {
 
 			level := g.Dungeon.GetCurrentLevel()
 			assert.NotNil(t, level)
-			level.SetTile(startX, startY, 1) // Floor where player stands
+			level.SetTile(startX, startY, 1)                     // Floor where player stands
 			level.SetTile(startX+tt.wallDX, startY+tt.wallDY, 0) // Wall in target direction
 
 			g.Input.SetTestAction(tt.action)
@@ -494,10 +500,10 @@ func TestMovement_WallCollision_AllDirections(t *testing.T) {
 
 func TestMovement_BoundsCollision_CannotMoveOutOfBounds(t *testing.T) {
 	tests := []struct {
-		name    string
-		startX  int
-		startY  int
-		action  core.Action
+		name   string
+		startX int
+		startY int
+		action core.Action
 	}{
 		{"top edge", 5, 0, core.ActionMoveUp},
 		{"bottom edge", 5, 19, core.ActionMoveDown}, // Height - 1

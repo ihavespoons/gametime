@@ -84,15 +84,60 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 	bgColor := r.getBackgroundColor(g.State.CurrentState)
 	screen.Fill(bgColor)
 
-	// Only render game world when playing or paused
-	if g.State.CurrentState == core.StatePlaying || g.State.CurrentState == core.StatePaused || g.State.CurrentState == core.StateInventory {
+	// Handle different game states
+	switch g.State.CurrentState {
+	case core.StateTitle:
+		if g.Menu != nil {
+			g.Menu.DrawTitleScreen(screen)
+		}
+		return
+
+	case core.StateGameOver:
+		if g.Menu != nil {
+			g.Menu.DrawGameOverScreen(screen, g.Player, g.State.TurnNumber)
+		}
+		return
+
+	case core.StatePlaying:
 		r.DrawDungeon(screen, g)
 		r.DrawEntities(screen, g)
-	}
+		// Draw HUD
+		if g.HUD != nil {
+			g.HUD.Draw(screen, g.Player, g.State, g.GetCurrentDepth())
+			g.HUD.DrawMessageLog(screen, g.State)
+		}
+		// Draw controls help
+		if g.Menu != nil {
+			g.Menu.DrawControlsHelp(screen)
+		}
 
-	// Draw inventory UI when in inventory state
-	if g.State.CurrentState == core.StateInventory && g.InventoryUI != nil {
-		g.InventoryUI.Draw(screen, g.Player)
+	case core.StatePaused:
+		r.DrawDungeon(screen, g)
+		r.DrawEntities(screen, g)
+		// Draw pause overlay
+		if g.Menu != nil {
+			g.Menu.DrawPauseScreen(screen)
+		}
+
+	case core.StateInventory:
+		r.DrawDungeon(screen, g)
+		r.DrawEntities(screen, g)
+		// Draw inventory UI
+		if g.InventoryUI != nil {
+			g.InventoryUI.Draw(screen, g.Player)
+		}
+
+	case core.StateCombat:
+		r.DrawDungeon(screen, g)
+		r.DrawEntities(screen, g)
+		// Draw HUD during combat
+		if g.HUD != nil {
+			g.HUD.Draw(screen, g.Player, g.State, g.GetCurrentDepth())
+		}
+		// Draw combat UI
+		if g.CombatUI != nil && g.State.Combat != nil {
+			g.CombatUI.Draw(screen, g.Player, g.State.Combat)
+		}
 	}
 }
 
@@ -109,6 +154,8 @@ func (r *Renderer) getBackgroundColor(state core.GameState) color.RGBA {
 		return color.RGBA{R: 50, G: 20, B: 20, A: 255}
 	case core.StateInventory:
 		return color.RGBA{R: 30, G: 40, B: 30, A: 255}
+	case core.StateCombat:
+		return color.RGBA{R: 35, G: 20, B: 30, A: 255}
 	default:
 		return color.RGBA{R: 20, G: 20, B: 30, A: 255}
 	}
