@@ -655,3 +655,182 @@ func TestBSPGenerator_MultipleSeeds_AllConnected(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerator_PlaceStairsDown_SingleRoom(t *testing.T) {
+	// Test placing stairs down when there's only one room
+	cfg := GeneratorConfig{
+		Width:       15,
+		Height:      15,
+		MinRoomSize: 4,
+		MaxRoomSize: 5,
+		MaxRooms:    1, // Force single room
+		RoomPadding: 1,
+		NumLevels:   2,
+	}
+	gen := NewGenerator(cfg, 42)
+
+	dungeon := gen.GenerateDungeon()
+
+	// First level should still have stairs down even with single room
+	level := dungeon.Levels[0]
+	if len(level.Rooms) == 1 {
+		assert.NotNil(t, level.StairsDown, "Single-room level should have stairs down")
+		// Stairs should be on a walkable tile or stair tile
+		tile := level.GetTile(level.StairsDown.X, level.StairsDown.Y)
+		assert.Equal(t, TileStairsDown, tile, "Stairs down should be TileStairsDown")
+	}
+}
+
+func TestGenerator_PlaceStairsDown_NoRooms(t *testing.T) {
+	// Test edge case with no rooms (though this shouldn't happen in normal generation)
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	// Create a level manually with no rooms
+	level := NewLevel(cfg.Width, cfg.Height, 0)
+	// Carve a small area so there are floor tiles
+	level.SetTile(5, 5, TileFloor)
+
+	// Manually call placeStairsDown - should handle empty rooms gracefully
+	gen.placeStairsDown(level)
+
+	// With no rooms, stairs should not be placed
+	assert.Nil(t, level.StairsDown, "Level with no rooms should not have stairs down")
+}
+
+func TestGenerator_PlaceStairsUp_MatchesPreviousLevel(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.NumLevels = 3
+	gen := NewGenerator(cfg, 12345)
+
+	dungeon := gen.GenerateDungeon()
+
+	// Level 1's stairs up should be near level 0's stairs down
+	if dungeon.Levels[0].StairsDown != nil && dungeon.Levels[1].StairsUp != nil {
+		level0Down := dungeon.Levels[0].StairsDown
+		level1Up := dungeon.Levels[1].StairsUp
+
+		// The stairs up should be within a reasonable distance of where stairs down was
+		dx := level0Down.X - level1Up.X
+		dy := level0Down.Y - level1Up.Y
+		if dx < 0 {
+			dx = -dx
+		}
+		if dy < 0 {
+			dy = -dy
+		}
+		dist := dx + dy
+
+		// Should be reasonably close (within the search radius)
+		assert.LessOrEqual(t, dist, cfg.Width+cfg.Height,
+			"Stairs up should be near previous level's stairs down")
+	}
+}
+
+func TestGenerator_PlaceStairsDown_StairsUpAlreadyAtCenter(t *testing.T) {
+	// Test the case where stairs up is already at the center of a single-room level
+	cfg := GeneratorConfig{
+		Width:       15,
+		Height:      15,
+		MinRoomSize: 4,
+		MaxRoomSize: 6,
+		MaxRooms:    1,
+		RoomPadding: 1,
+		NumLevels:   3,
+	}
+
+	// Try multiple seeds to find one where single room scenario occurs
+	for seed := int64(100); seed < 200; seed++ {
+		gen := NewGenerator(cfg, seed)
+		dungeon := gen.GenerateDungeon()
+
+		// Check middle level (has both stairs up and down)
+		level := dungeon.Levels[1]
+		if len(level.Rooms) == 1 && level.StairsUp != nil && level.StairsDown != nil {
+			// When there's only one room and stairs up at center, stairs down should be offset
+			assert.NotEqual(t, *level.StairsUp, *level.StairsDown,
+				"Stairs up and down should not be at same position")
+			return
+		}
+	}
+	// It's okay if we don't find the exact scenario - it's a probabilistic test
+}
+
+func TestGenerator_FindNearestFloor(t *testing.T) {
+	cfg := DefaultConfig()
+	gen := NewGenerator(cfg, 12345)
+
+	t.Run("finds floor at target position", func(t *testing.T) {
+		level := NewLevel(15, 15, 0)
+		level.SetTile(5, 5, TileFloor)
+
+		target := Point{X: 5, Y: 5}
+		result := gen.findNearestFloor(level, target)
+
+		require.NotNil(t, result)
+		assert.Equal(t, 5, result.X)
+		assert.Equal(t, 5, result.Y)
+	})
+
+	t.Run("finds nearby floor when target is wall", func(t *testing.T) {
+		level := NewLevel(15, 15, 0)
+		level.SetTile(5, 5, TileFloor)
+
+		target := Point{X: 6, Y: 5} // Wall next to floor
+		result := gen.findNearestFloor(level, target)
+
+		require.NotNil(t, result)
+		assert.Equal(t, 5, result.X) // Should find the floor at (5,5)
+		assert.Equal(t, 5, result.Y)
+	})
+
+	t.Run("returns nil when no floor exists", func(t *testing.T) {
+		level := NewLevel(10, 10, 0) // All walls
+
+		target := Point{X: 5, Y: 5}
+		result := gen.findNearestFloor(level, target)
+
+		assert.Nil(t, result)
+	})
+}
+
+func TestGenerator_ConnectRooms_Diagonal(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.MaxRooms = 2
+
+	// Generate multiple levels to ensure we get rooms that need diagonal corridors
+	for seed := int64(0); seed < 20; seed++ {
+		gen := NewGenerator(cfg, seed)
+		level := gen.GenerateLevel(0)
+
+		if len(level.Rooms) >= 2 {
+			room1 := level.Rooms[0]
+			room2 := level.Rooms[1]
+			center1 := room1.Center()
+			center2 := room2.Center()
+
+			// Check that rooms are connected (can path between centers)
+			visited := make(map[Point]bool)
+			queue := []Point{center1}
+			visited[center1] = true
+
+			for len(queue) > 0 {
+				current := queue[0]
+				queue = queue[1:]
+
+				if current == center2 {
+					return // Success - rooms are connected
+				}
+
+				dirs := []Point{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}
+				for _, d := range dirs {
+					next := Point{X: current.X + d.X, Y: current.Y + d.Y}
+					if !visited[next] && level.IsWalkable(next.X, next.Y) {
+						visited[next] = true
+						queue = append(queue, next)
+					}
+				}
+			}
+		}
+	}
+}

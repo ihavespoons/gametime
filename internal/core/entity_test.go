@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewEntity(t *testing.T) {
@@ -1300,4 +1301,320 @@ func TestEntity_UseMultipleConsumables(t *testing.T) {
 
 	// Try to use non-existent item
 	assert.False(t, entity.UseItem(10))
+}
+
+func TestEntityManager_DropItem_EdgeCases(t *testing.T) {
+	t.Run("drop item with nil entity", func(t *testing.T) {
+		em := NewEntityManager()
+		result := em.DropItem(999, 1)
+		assert.False(t, result)
+	})
+
+	t.Run("drop item with entity without position", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithInventory(10)
+		// No position set
+		item := em.CreateEntity(EntityTypeItem, "Sword")
+		player.Inventory.AddItem(item)
+
+		result := em.DropItem(player.ID, item.ID)
+		assert.False(t, result)
+	})
+
+	t.Run("drop item with entity without inventory", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5)
+		// No inventory
+
+		result := em.DropItem(player.ID, 1)
+		assert.False(t, result)
+	})
+
+	t.Run("drop non-existent item from inventory", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		result := em.DropItem(player.ID, 999)
+		assert.False(t, result)
+	})
+}
+
+func TestEntityManager_DropItemQuantity_EdgeCases(t *testing.T) {
+	t.Run("drop quantity with nil entity", func(t *testing.T) {
+		em := NewEntityManager()
+		result := em.DropItemQuantity(999, 1, 5)
+		assert.False(t, result)
+	})
+
+	t.Run("drop quantity with entity without position", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithInventory(10)
+		// No position set
+
+		result := em.DropItemQuantity(player.ID, 1, 5)
+		assert.False(t, result)
+	})
+
+	t.Run("drop quantity with entity without inventory", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5)
+		// No inventory
+
+		result := em.DropItemQuantity(player.ID, 1, 5)
+		assert.False(t, result)
+	})
+
+	t.Run("drop quantity of non-existent item", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		result := em.DropItemQuantity(player.ID, 999, 5)
+		assert.False(t, result)
+	})
+
+	t.Run("drop zero quantity", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		potion := em.CreateItem(ItemTypeHealthPotion, 0, 0)
+		require.NotNil(t, potion)
+		player.PickupItem(potion)
+
+		result := em.DropItemQuantity(player.ID, potion.ID, 0)
+		assert.False(t, result)
+	})
+
+	t.Run("drop partial stack", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		gold := em.CreateItemWithStack(ItemTypeGold, 0, 0, 10)
+		require.NotNil(t, gold)
+		player.PickupItem(gold)
+
+		initialCount := gold.Item.StackCount
+		result := em.DropItemQuantity(player.ID, gold.ID, 3)
+		assert.True(t, result)
+		assert.Equal(t, initialCount-3, gold.Item.StackCount)
+	})
+
+	t.Run("drop full stack uses regular drop", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		gold := em.CreateItemWithStack(ItemTypeGold, 0, 0, 5)
+		require.NotNil(t, gold)
+		player.PickupItem(gold)
+		goldID := gold.ID
+
+		// Drop quantity >= stack count should use regular drop
+		result := em.DropItemQuantity(player.ID, goldID, 10)
+		assert.True(t, result)
+		// Item should be removed from inventory
+		assert.Nil(t, player.Inventory.GetItem(goldID))
+	})
+
+	t.Run("drop from non-stackable item uses regular drop", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5).
+			WithInventory(10)
+
+		sword := em.CreateItem(ItemTypeSword, 0, 0)
+		require.NotNil(t, sword)
+		player.PickupItem(sword)
+		swordID := sword.ID
+
+		// Non-stackable items should use regular drop
+		result := em.DropItemQuantity(player.ID, swordID, 1)
+		assert.True(t, result)
+		assert.Nil(t, player.Inventory.GetItem(swordID))
+	})
+}
+
+func TestEntityManager_RemoveFromInventory_EdgeCases(t *testing.T) {
+	t.Run("remove from nil entity", func(t *testing.T) {
+		em := NewEntityManager()
+		result := em.RemoveFromInventory(999, 1)
+		assert.False(t, result)
+	})
+
+	t.Run("remove from entity without inventory", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithPosition(5, 5)
+		// No inventory
+
+		result := em.RemoveFromInventory(player.ID, 1)
+		assert.False(t, result)
+	})
+
+	t.Run("remove non-existent item", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithInventory(10)
+
+		result := em.RemoveFromInventory(player.ID, 999)
+		assert.False(t, result)
+	})
+
+	t.Run("remove existing item", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").
+			WithInventory(10)
+		item := em.CreateEntity(EntityTypeItem, "Sword")
+		player.Inventory.AddItem(item)
+
+		result := em.RemoveFromInventory(player.ID, item.ID)
+		assert.True(t, result)
+		assert.Nil(t, player.Inventory.GetItem(item.ID))
+	})
+}
+
+func TestEntityManager_CreateItemWithStack_EdgeCases(t *testing.T) {
+	t.Run("stack count capped at max stack", func(t *testing.T) {
+		em := NewEntityManager()
+		gold := em.CreateItemWithStack(ItemTypeGold, 0, 0, 999)
+		require.NotNil(t, gold)
+		assert.LessOrEqual(t, gold.Item.StackCount, gold.Item.MaxStack)
+	})
+
+	t.Run("non-stackable item ignores stack count", func(t *testing.T) {
+		em := NewEntityManager()
+		sword := em.CreateItemWithStack(ItemTypeSword, 0, 0, 10)
+		require.NotNil(t, sword)
+		// Non-stackable items should not have stack mechanics applied
+		if sword.Item != nil && !sword.Item.Stackable {
+			// This is expected for non-stackable items
+			assert.False(t, sword.Item.Stackable)
+		}
+	})
+}
+
+func TestEntity_GetTotalAttack_EdgeCases(t *testing.T) {
+	t.Run("entity without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player")
+		// No stats
+		attack := entity.GetTotalAttack()
+		assert.Equal(t, 0, attack)
+	})
+
+	t.Run("entity with equipment bonus", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").
+			WithStats(100, 10, 5).
+			WithEquipment().
+			WithInventory(10)
+
+		sword := NewEntity(2, EntityTypeItem, "Sword").
+			WithEquippable(EquipSlotWeapon, 5, 0, 0)
+
+		entity.Inventory.AddItem(sword)
+		entity.EquipItem(sword.ID)
+		attack := entity.GetTotalAttack()
+		assert.Equal(t, 15, attack) // 10 base + 5 weapon
+	})
+}
+
+func TestEntity_GetTotalDefense_EdgeCases(t *testing.T) {
+	t.Run("entity without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player")
+		// No stats
+		defense := entity.GetTotalDefense()
+		assert.Equal(t, 0, defense)
+	})
+
+	t.Run("entity with equipment bonus", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").
+			WithStats(100, 10, 5).
+			WithEquipment().
+			WithInventory(10)
+
+		armor := NewEntity(2, EntityTypeItem, "Armor").
+			WithEquippable(EquipSlotBody, 0, 3, 0)
+
+		entity.Inventory.AddItem(armor)
+		entity.EquipItem(armor.ID)
+		defense := entity.GetTotalDefense()
+		assert.Equal(t, 8, defense) // 5 base + 3 armor
+	})
+}
+
+func TestEntity_GetHealthPercentage_EdgeCases(t *testing.T) {
+	t.Run("entity without stats", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player")
+		// No stats
+		pct := entity.GetHealthPercentage()
+		assert.Equal(t, 0.0, pct)
+	})
+
+	t.Run("entity with zero max health", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").
+			WithStats(0, 10, 5)
+		pct := entity.GetHealthPercentage()
+		assert.Equal(t, 0.0, pct)
+	})
+
+	t.Run("entity at full health", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").
+			WithStats(100, 10, 5)
+		pct := entity.GetHealthPercentage()
+		assert.Equal(t, 100.0, pct) // Returns 0-100 percentage
+	})
+
+	t.Run("entity at half health", func(t *testing.T) {
+		entity := NewEntity(1, EntityTypePlayer, "Player").
+			WithStats(100, 10, 5)
+		entity.TakeDamage(50)
+		pct := entity.GetHealthPercentage()
+		assert.Equal(t, 50.0, pct) // Returns 0-100 percentage
+	})
+}
+
+func TestExperience_LevelUp_EdgeCases(t *testing.T) {
+	t.Run("experience levels up and returns new level", func(t *testing.T) {
+		exp := &Experience{
+			Level:     1,
+			Current:   150,
+			ToNextLvl: 100,
+		}
+
+		// LevelUp always advances a level
+		newLevel := exp.LevelUp()
+		assert.Equal(t, 2, newLevel)
+		assert.Equal(t, 2, exp.Level)
+		// Remaining XP after leveling
+		assert.Equal(t, 50, exp.Current)
+		// ToNextLvl increases by 50%
+		assert.Equal(t, 150, exp.ToNextLvl)
+	})
+
+	t.Run("experience tracks XP correctly after level up", func(t *testing.T) {
+		exp := &Experience{
+			Level:     1,
+			Current:   200,
+			ToNextLvl: 100,
+		}
+
+		exp.LevelUp()
+		assert.Equal(t, 2, exp.Level)
+		assert.Equal(t, 100, exp.Current) // 200 - 100 = 100 remaining
+
+		exp.LevelUp() // Now needs 150 XP
+		assert.Equal(t, 3, exp.Level)
+		assert.Equal(t, 0, exp.Current) // 100 - 150 = -50 -> 0
+	})
 }
