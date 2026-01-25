@@ -1,0 +1,17 @@
+{
+  "name": "gametime",
+  "version": "1.0.0",
+  "description": "2D Roguelike Game built with Go and ebitengine",
+  "scripts": {
+    "test": "make test",
+    "test:watch": "while true; do make test; inotifywait -qre modify --include '.*\\.go$' . 2>/dev/null || sleep 2; done",
+    "test:coverage": "make test-coverage"
+  },
+  "keywords": [
+    "roguelike",
+    "game",
+    "go",
+    "ebitengine"
+  ],
+  "license": "ISC"
+}
