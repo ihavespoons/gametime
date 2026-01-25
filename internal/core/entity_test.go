@@ -872,3 +872,230 @@ func TestEntityManager_DropItemQuantity(t *testing.T) {
 		assert.False(t, success)
 	})
 }
+
+// Additional inventory operation tests
+func TestInventory_GetMultipleItems(t *testing.T) {
+	inv := NewInventory(5)
+	item1 := NewEntity(1, EntityTypeItem, "Sword")
+	item2 := NewEntity(2, EntityTypeItem, "Shield")
+	item3 := NewEntity(3, EntityTypeItem, "Potion")
+
+	inv.AddItem(item1)
+	inv.AddItem(item2)
+	inv.AddItem(item3)
+
+	// Verify we can retrieve each item
+	assert.Equal(t, item1, inv.GetItem(1))
+	assert.Equal(t, item2, inv.GetItem(2))
+	assert.Equal(t, item3, inv.GetItem(3))
+	assert.Nil(t, inv.GetItem(999)) // Non-existent
+}
+
+func TestInventory_ItemPresence(t *testing.T) {
+	inv := NewInventory(5)
+	item := NewEntity(42, EntityTypeItem, "Sword")
+
+	// Item not present
+	assert.Nil(t, inv.GetItem(42))
+
+	inv.AddItem(item)
+	// Item now present
+	assert.NotNil(t, inv.GetItem(42))
+
+	inv.RemoveItem(42)
+	// Item removed
+	assert.Nil(t, inv.GetItem(42))
+}
+
+func TestInventory_EmptyCapacity(t *testing.T) {
+	inv := NewInventory(0)
+	item := NewEntity(1, EntityTypeItem, "Sword")
+
+	assert.True(t, inv.IsFull())
+	assert.False(t, inv.AddItem(item))
+	assert.Equal(t, 0, inv.Count())
+}
+
+func TestInventory_MultipleOperations(t *testing.T) {
+	inv := NewInventory(3)
+
+	// Add items until full
+	item1 := NewEntity(1, EntityTypeItem, "Sword")
+	item2 := NewEntity(2, EntityTypeItem, "Shield")
+	item3 := NewEntity(3, EntityTypeItem, "Potion")
+	item4 := NewEntity(4, EntityTypeItem, "Gold")
+
+	assert.True(t, inv.AddItem(item1))
+	assert.True(t, inv.AddItem(item2))
+	assert.True(t, inv.AddItem(item3))
+	assert.True(t, inv.IsFull())
+	assert.False(t, inv.AddItem(item4)) // Should fail - full
+
+	// Remove one item
+	removed := inv.RemoveItem(2)
+	assert.Equal(t, item2, removed)
+	assert.False(t, inv.IsFull())
+
+	// Now can add again
+	assert.True(t, inv.AddItem(item4))
+	assert.True(t, inv.IsFull())
+}
+
+func TestEntity_InventoryOperationsChained(t *testing.T) {
+	entity := NewEntity(1, EntityTypePlayer, "Player").WithInventory(5)
+
+	sword := NewEntity(10, EntityTypeItem, "Sword")
+	shield := NewEntity(11, EntityTypeItem, "Shield")
+	potion := NewEntity(12, EntityTypeItem, "Health Potion").
+		WithConsumable(ItemEffect{HealAmount: 50})
+
+	// Pick up items
+	assert.True(t, entity.PickupItem(sword))
+	assert.True(t, entity.PickupItem(shield))
+	assert.True(t, entity.PickupItem(potion))
+	assert.Equal(t, 3, entity.Inventory.Count())
+
+	// Check items are present
+	assert.NotNil(t, entity.Inventory.GetItem(10))
+	assert.NotNil(t, entity.Inventory.GetItem(11))
+	assert.NotNil(t, entity.Inventory.GetItem(12))
+
+	// Drop one
+	dropped := entity.DropItem(11)
+	assert.Equal(t, shield, dropped)
+	assert.Equal(t, 2, entity.Inventory.Count())
+	assert.Nil(t, entity.Inventory.GetItem(11))
+}
+
+func TestEntityManager_ComplexInventoryScenario(t *testing.T) {
+	em := NewEntityManager()
+
+	// Create player and chest
+	player := em.CreateEntity(EntityTypePlayer, "Player").
+		WithInventory(10).
+		WithPosition(5, 5)
+
+	// Create various items at player's position
+	sword := em.CreateEntity(EntityTypeItem, "Iron Sword").
+		WithPosition(5, 5).
+		WithItem(100, "", 0)
+	gold := em.CreateEntity(EntityTypeItem, "Gold").
+		WithPosition(5, 5).
+		WithItem(1, "", 0).
+		WithStackable(99)
+	gold.Item.StackCount = 50
+
+	// Verify items are at location
+	itemsAt := em.GetItemsAt(5, 5)
+	assert.Len(t, itemsAt, 2)
+
+	// Pick up sword
+	success := em.AddToInventory(player.ID, sword.ID)
+	assert.True(t, success)
+	assert.Equal(t, 1, player.Inventory.Count())
+	assert.Nil(t, sword.Position) // Position removed
+
+	// Pick up gold
+	success = em.AddToInventory(player.ID, gold.ID)
+	assert.True(t, success)
+	assert.Equal(t, 2, player.Inventory.Count())
+
+	// Verify position now has no items
+	itemsAt = em.GetItemsAt(5, 5)
+	assert.Len(t, itemsAt, 0)
+
+	// Drop sword
+	success = em.DropItem(player.ID, sword.ID)
+	assert.True(t, success)
+	assert.NotNil(t, sword.Position)
+	assert.Equal(t, 5, sword.Position.X)
+	assert.Equal(t, 5, sword.Position.Y)
+
+	// Verify item is back at position
+	itemsAt = em.GetItemsAt(5, 5)
+	assert.Len(t, itemsAt, 1)
+}
+
+func TestEntityManager_PickupAllItemsAtPosition(t *testing.T) {
+	em := NewEntityManager()
+
+	player := em.CreateEntity(EntityTypePlayer, "Player").
+		WithInventory(10).
+		WithPosition(5, 5)
+
+	// Create multiple items at the same position
+	item1 := em.CreateEntity(EntityTypeItem, "Sword").WithPosition(5, 5)
+	item2 := em.CreateEntity(EntityTypeItem, "Shield").WithPosition(5, 5)
+	item3 := em.CreateEntity(EntityTypeItem, "Potion").WithPosition(5, 5)
+
+	// Get all items at position
+	itemsAt := em.GetItemsAt(5, 5)
+	assert.Len(t, itemsAt, 3)
+
+	// Pick up all items
+	for _, item := range itemsAt {
+		em.AddToInventory(player.ID, item.ID)
+	}
+
+	assert.Equal(t, 3, player.Inventory.Count())
+
+	// Verify all items have position removed
+	assert.Nil(t, item1.Position)
+	assert.Nil(t, item2.Position)
+	assert.Nil(t, item3.Position)
+
+	// No items at position anymore
+	itemsAt = em.GetItemsAt(5, 5)
+	assert.Len(t, itemsAt, 0)
+}
+
+func TestInventory_RemoveNonexistent(t *testing.T) {
+	inv := NewInventory(5)
+	item := NewEntity(1, EntityTypeItem, "Sword")
+	inv.AddItem(item)
+
+	// Removing non-existent item should return nil
+	removed := inv.RemoveItem(999)
+	assert.Nil(t, removed)
+	assert.Equal(t, 1, inv.Count()) // Original item still there
+}
+
+func TestEntity_UseMultipleConsumables(t *testing.T) {
+	entity := NewEntity(1, EntityTypePlayer, "Player").
+		WithInventory(5).
+		WithStats(100, 10, 5)
+
+	// Damage the player
+	entity.TakeDamage(80)
+	assert.Equal(t, 20, entity.Stats.Health)
+
+	// Create multiple potions
+	potion1 := NewEntity(10, EntityTypeItem, "Health Potion").
+		WithConsumable(ItemEffect{HealAmount: 25})
+	potion2 := NewEntity(11, EntityTypeItem, "Health Potion").
+		WithConsumable(ItemEffect{HealAmount: 25})
+	potion3 := NewEntity(12, EntityTypeItem, "Health Potion").
+		WithConsumable(ItemEffect{HealAmount: 25})
+
+	entity.PickupItem(potion1)
+	entity.PickupItem(potion2)
+	entity.PickupItem(potion3)
+
+	// Use first potion
+	assert.True(t, entity.UseItem(10))
+	assert.Equal(t, 45, entity.Stats.Health)
+	assert.Equal(t, 2, entity.Inventory.Count())
+
+	// Use second potion
+	assert.True(t, entity.UseItem(11))
+	assert.Equal(t, 70, entity.Stats.Health)
+	assert.Equal(t, 1, entity.Inventory.Count())
+
+	// Use third potion
+	assert.True(t, entity.UseItem(12))
+	assert.Equal(t, 95, entity.Stats.Health)
+	assert.Equal(t, 0, entity.Inventory.Count())
+
+	// Try to use non-existent item
+	assert.False(t, entity.UseItem(10))
+}

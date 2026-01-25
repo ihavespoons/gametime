@@ -416,3 +416,212 @@ func TestExecuteCombatAction(t *testing.T) {
 		assert.Contains(t, result.Message, "Invalid")
 	})
 }
+
+// Tests for combat with equipment bonuses
+func TestCalculateDamage_WithEquipment(t *testing.T) {
+	t.Run("attacker with weapon bonus", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 10, 5).
+			WithEquipment()
+		sword := NewEntity(2, EntityTypeItem, "Sword")
+		sword.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 5}
+		attacker.Equipment.SetSlot(EquipSlotWeapon, sword)
+
+		defender := NewEntity(3, EntityTypeEnemy, "Goblin").WithStats(100, 5, 4)
+
+		// With weapon: attack = 10 + 5 = 15, defense = 4
+		// Damage = 15 - 4/2 = 15 - 2 = 13
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 13, damage)
+	})
+
+	t.Run("defender with armor bonus", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 10, 5)
+
+		defender := NewEntity(2, EntityTypeEnemy, "Goblin").
+			WithStats(100, 5, 4).
+			WithEquipment()
+		armor := NewEntity(3, EntityTypeItem, "Chainmail")
+		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 6}
+		defender.Equipment.SetSlot(EquipSlotBody, armor)
+
+		// Defense = 4 + 6 = 10
+		// Damage = 10 - 10/2 = 10 - 5 = 5
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 5, damage)
+	})
+
+	t.Run("both attacker and defender with equipment", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 10, 5).
+			WithEquipment()
+		sword := NewEntity(2, EntityTypeItem, "Sword")
+		sword.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 10}
+		attacker.Equipment.SetSlot(EquipSlotWeapon, sword)
+
+		defender := NewEntity(3, EntityTypeEnemy, "Knight").
+			WithStats(100, 8, 6).
+			WithEquipment()
+		armor := NewEntity(4, EntityTypeItem, "Plate Armor")
+		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 8}
+		defender.Equipment.SetSlot(EquipSlotBody, armor)
+
+		// Attack = 10 + 10 = 20, Defense = 6 + 8 = 14
+		// Damage = 20 - 14/2 = 20 - 7 = 13
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 13, damage)
+	})
+
+	t.Run("high armor reduces to minimum damage", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").WithStats(100, 5, 5)
+
+		defender := NewEntity(2, EntityTypeEnemy, "Tank").
+			WithStats(100, 5, 10).
+			WithEquipment()
+		armor := NewEntity(3, EntityTypeItem, "Mythic Armor")
+		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 40}
+		defender.Equipment.SetSlot(EquipSlotBody, armor)
+
+		// Attack = 5, Defense = 10 + 40 = 50
+		// Damage = 5 - 50/2 = 5 - 25 = -20, minimum is 1
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 1, damage)
+	})
+
+	t.Run("multiple equipment pieces stacking", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 10, 5).
+			WithEquipment()
+
+		// Add multiple equipment pieces
+		sword := NewEntity(2, EntityTypeItem, "Sword")
+		sword.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 5}
+		attacker.Equipment.SetSlot(EquipSlotWeapon, sword)
+
+		gauntlets := NewEntity(3, EntityTypeItem, "Power Gauntlets")
+		gauntlets.Equippable = &Equippable{Slot: EquipSlotHands, AttackBonus: 3}
+		attacker.Equipment.SetSlot(EquipSlotHands, gauntlets)
+
+		ring := NewEntity(4, EntityTypeItem, "Ring of Might")
+		ring.Equippable = &Equippable{Slot: EquipSlotAccessory, AttackBonus: 2}
+		attacker.Equipment.SetSlot(EquipSlotAccessory, ring)
+
+		defender := NewEntity(5, EntityTypeEnemy, "Goblin").WithStats(100, 5, 0)
+
+		// Attack = 10 + 5 + 3 + 2 = 20, Defense = 0
+		// Damage = 20 - 0 = 20
+		damage := CalculateDamage(attacker, defender)
+		assert.Equal(t, 20, damage)
+	})
+}
+
+func TestAttack_WithEquipment(t *testing.T) {
+	t.Run("attack with equipped weapon", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 10, 5).
+			WithEquipment()
+		sword := NewEntity(2, EntityTypeItem, "Great Sword")
+		sword.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 8}
+		attacker.Equipment.SetSlot(EquipSlotWeapon, sword)
+
+		defender := NewEntity(3, EntityTypeEnemy, "Goblin").WithStats(50, 5, 4)
+
+		result := Attack(attacker, defender)
+
+		// Attack = 10 + 8 = 18, Defense = 4
+		// Damage = 18 - 4/2 = 18 - 2 = 16
+		assert.Equal(t, 16, result.Damage)
+		assert.Equal(t, 34, defender.Stats.Health) // 50 - 16 = 34
+		assert.False(t, result.DefenderDied)
+	})
+
+	t.Run("attack with equipment that kills", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypePlayer, "Hero").
+			WithStats(100, 15, 5).
+			WithEquipment()
+		sword := NewEntity(2, EntityTypeItem, "Excalibur")
+		sword.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 20}
+		attacker.Equipment.SetSlot(EquipSlotWeapon, sword)
+
+		defender := NewEntity(3, EntityTypeEnemy, "Goblin").WithStats(20, 5, 4)
+
+		result := Attack(attacker, defender)
+
+		// Attack = 15 + 20 = 35, Defense = 4
+		// Damage = 35 - 4/2 = 35 - 2 = 33
+		assert.Equal(t, 33, result.Damage)
+		assert.True(t, result.DefenderDied)
+		assert.False(t, defender.IsAlive())
+	})
+}
+
+func TestCombatWithFullEquipmentSet(t *testing.T) {
+	t.Run("fully equipped player vs enemy", func(t *testing.T) {
+		player := NewEntity(1, EntityTypePlayer, "Knight").
+			WithStats(100, 10, 10).
+			WithEquipment()
+
+		// Equip full set
+		weapon := NewEntity(10, EntityTypeItem, "Longsword")
+		weapon.Equippable = &Equippable{Slot: EquipSlotWeapon, AttackBonus: 5}
+		player.Equipment.SetSlot(EquipSlotWeapon, weapon)
+
+		helmet := NewEntity(11, EntityTypeItem, "Iron Helm")
+		helmet.Equippable = &Equippable{Slot: EquipSlotHead, DefenseBonus: 2}
+		player.Equipment.SetSlot(EquipSlotHead, helmet)
+
+		armor := NewEntity(12, EntityTypeItem, "Iron Armor")
+		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 5}
+		player.Equipment.SetSlot(EquipSlotBody, armor)
+
+		gauntlets := NewEntity(13, EntityTypeItem, "Iron Gauntlets")
+		gauntlets.Equippable = &Equippable{Slot: EquipSlotHands, DefenseBonus: 1, AttackBonus: 1}
+		player.Equipment.SetSlot(EquipSlotHands, gauntlets)
+
+		boots := NewEntity(14, EntityTypeItem, "Iron Boots")
+		boots.Equippable = &Equippable{Slot: EquipSlotFeet, DefenseBonus: 2}
+		player.Equipment.SetSlot(EquipSlotFeet, boots)
+
+		amulet := NewEntity(15, EntityTypeItem, "Amulet of Power")
+		amulet.Equippable = &Equippable{Slot: EquipSlotAccessory, AttackBonus: 2, HealthBonus: 20}
+		player.Equipment.SetSlot(EquipSlotAccessory, amulet)
+
+		// Verify total bonuses
+		assert.Equal(t, 8, player.Equipment.GetTotalAttackBonus())   // 5 + 1 + 2
+		assert.Equal(t, 10, player.Equipment.GetTotalDefenseBonus()) // 2 + 5 + 1 + 2
+		assert.Equal(t, 20, player.Equipment.GetTotalHealthBonus())
+
+		// Total attack = 10 + 8 = 18
+		// Total defense = 10 + 10 = 20
+		assert.Equal(t, 18, player.GetTotalAttack())
+		assert.Equal(t, 20, player.GetTotalDefense())
+		assert.Equal(t, 120, player.GetEffectiveMaxHealth())
+
+		// Combat test
+		enemy := NewEntity(2, EntityTypeEnemy, "Orc").WithStats(100, 8, 4)
+
+		result := Attack(player, enemy)
+		// Damage = 18 - 4/2 = 18 - 2 = 16
+		assert.Equal(t, 16, result.Damage)
+	})
+}
+
+func TestAttackWithModifiers_AndEquipment(t *testing.T) {
+	t.Run("defending with armor reduces damage significantly", func(t *testing.T) {
+		attacker := NewEntity(1, EntityTypeEnemy, "Orc").WithStats(100, 15, 5)
+
+		defender := NewEntity(2, EntityTypePlayer, "Knight").
+			WithStats(100, 10, 10).
+			WithEquipment()
+		armor := NewEntity(3, EntityTypeItem, "Heavy Armor")
+		armor.Equippable = &Equippable{Slot: EquipSlotBody, DefenseBonus: 10}
+		defender.Equipment.SetSlot(EquipSlotBody, armor)
+
+		// Defense = 10 + 10 = 20
+		// Base damage = 15 - 20/2 = 15 - 10 = 5
+		// Defending: 5 / 2 = 2 (minimum 1 not applied, 2 >= 1)
+		result := AttackWithModifiers(attacker, defender, true)
+		assert.Equal(t, 2, result.Damage)
+		assert.True(t, result.WasBlocked)
+	})
+}
