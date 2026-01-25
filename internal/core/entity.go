@@ -710,7 +710,8 @@ func abs(n int) int {
 	return n
 }
 
-// AddToInventory adds an item to an entity's inventory.
+// AddToInventory adds an item to an entity's inventory with smart stacking.
+// Returns true if the item was fully added, false if inventory is full.
 func (em *EntityManager) AddToInventory(entityID, itemID EntityID) bool {
 	entity := em.GetEntity(entityID)
 	item := em.GetEntity(itemID)
@@ -718,22 +719,51 @@ func (em *EntityManager) AddToInventory(entityID, itemID EntityID) bool {
 		return false
 	}
 
-	// Check if inventory is full
-	if entity.Inventory.IsFull() {
-		return false
-	}
-
-	// Check for stacking
+	// Handle stackable items
 	if item.Item != nil && item.Item.Stackable {
+		remaining := item.Item.StackCount
+
+		// First try to stack with existing items
 		for _, existing := range entity.Inventory.Items {
-			if existing != nil && existing.Name == item.Name && existing.Item != nil {
-				if existing.Item.StackCount+item.Item.StackCount <= existing.Item.MaxStack {
-					existing.Item.StackCount += item.Item.StackCount
-					em.RemoveEntity(itemID)
-					return true
+			if existing != nil && existing.Name == item.Name && existing.Item != nil && existing.Item.Stackable {
+				spaceAvailable := existing.Item.MaxStack - existing.Item.StackCount
+				if spaceAvailable > 0 {
+					toAdd := remaining
+					if toAdd > spaceAvailable {
+						toAdd = spaceAvailable
+					}
+					existing.Item.StackCount += toAdd
+					remaining -= toAdd
+					if remaining <= 0 {
+						// Fully stacked, remove the picked up item
+						em.RemoveEntity(itemID)
+						return true
+					}
 				}
 			}
 		}
+
+		// If we have remaining items and inventory has space, add as new stack
+		if remaining > 0 && !entity.Inventory.IsFull() {
+			item.Item.StackCount = remaining
+			if entity.Inventory.AddItem(item) {
+				item.Position = nil
+				return true
+			}
+		}
+
+		// If some was stacked but not all, update and return true (partial success is still success)
+		if remaining < item.Item.StackCount {
+			item.Item.StackCount = remaining
+			return true
+		}
+
+		return false
+	}
+
+	// Non-stackable items: check if inventory is full
+	if entity.Inventory.IsFull() {
+		return false
 	}
 
 	if entity.Inventory.AddItem(item) {
@@ -768,6 +798,45 @@ func (em *EntityManager) DropItem(entityID, itemID EntityID) bool {
 
 	item.Position = &Position{X: entity.Position.X, Y: entity.Position.Y}
 	return true
+}
+
+// DropItemQuantity drops a specific quantity from a stack and places it at the entity's position.
+// If quantity >= stack count, drops the entire stack.
+func (em *EntityManager) DropItemQuantity(entityID, itemID EntityID, quantity int) bool {
+	entity := em.GetEntity(entityID)
+	if entity == nil || entity.Position == nil || entity.Inventory == nil {
+		return false
+	}
+
+	item := entity.Inventory.GetItem(itemID)
+	if item == nil {
+		return false
+	}
+
+	// If not stackable or dropping all, use regular drop
+	if item.Item == nil || !item.Item.Stackable || quantity >= item.Item.StackCount {
+		return em.DropItem(entityID, itemID)
+	}
+
+	// Split the stack
+	if quantity <= 0 {
+		return false
+	}
+
+	// Reduce the original stack
+	item.Item.StackCount -= quantity
+
+	// Create a new item entity for the dropped portion
+	// Find the item type by matching the name
+	var newItem *Entity
+	for itemType, def := range ItemDefinitions {
+		if def.Name == item.Name {
+			newItem = em.CreateItemWithStack(itemType, entity.Position.X, entity.Position.Y, quantity)
+			break
+		}
+	}
+
+	return newItem != nil
 }
 
 // UpdateAnimation advances animation state for all entities with sprites.

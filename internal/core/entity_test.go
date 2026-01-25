@@ -536,7 +536,7 @@ func TestExperience_LevelUp(t *testing.T) {
 
 	assert.Equal(t, 2, newLevel)
 	assert.Equal(t, 2, exp.Level)
-	assert.Equal(t, 20, exp.Current)  // 120 - 100
+	assert.Equal(t, 20, exp.Current)    // 120 - 100
 	assert.Equal(t, 150, exp.ToNextLvl) // 100 + 50%
 }
 
@@ -736,5 +736,139 @@ func TestEntity_UseItem(t *testing.T) {
 
 		assert.True(t, entity.UseItem(42))
 		assert.Equal(t, 80, entity.Stats.Health)
+	})
+}
+
+// Tests for improved stacking functionality
+func TestEntityManager_AddToInventory_PartialStacking(t *testing.T) {
+	t.Run("partial stack when existing stack almost full", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10)
+
+		// Create existing gold with 95/99 stack
+		gold1 := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold1.Item.StackCount = 95
+
+		// Add to inventory
+		em.AddToInventory(player.ID, gold1.ID)
+		assert.Equal(t, 1, player.Inventory.Count())
+		assert.Equal(t, 95, gold1.Item.StackCount)
+
+		// Create new gold with 10 count
+		gold2 := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold2.Item.StackCount = 10
+
+		// Add to inventory - should partially stack (4 to existing, 6 as new)
+		em.AddToInventory(player.ID, gold2.ID)
+
+		assert.Equal(t, 2, player.Inventory.Count())
+		assert.Equal(t, 99, gold1.Item.StackCount) // First stack now full
+		assert.Equal(t, 6, gold2.Item.StackCount)  // Remaining in new stack
+	})
+
+	t.Run("full stack merge when space available", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10)
+
+		gold1 := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold1.Item.StackCount = 50
+
+		em.AddToInventory(player.ID, gold1.ID)
+
+		gold2 := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold2.Item.StackCount = 30
+
+		em.AddToInventory(player.ID, gold2.ID)
+
+		// Both should merge into one stack
+		assert.Equal(t, 1, player.Inventory.Count())
+		assert.Equal(t, 80, gold1.Item.StackCount)
+	})
+
+	t.Run("different item names don't stack", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10)
+
+		gold := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold.Item.StackCount = 10
+
+		gem := em.CreateEntity(EntityTypeItem, "Gem").WithItem(100, "", 0).WithStackable(50)
+		gem.Item.StackCount = 5
+
+		em.AddToInventory(player.ID, gold.ID)
+		em.AddToInventory(player.ID, gem.ID)
+
+		assert.Equal(t, 2, player.Inventory.Count())
+		assert.Equal(t, 10, gold.Item.StackCount)
+		assert.Equal(t, 5, gem.Item.StackCount)
+	})
+}
+
+func TestEntityManager_DropItemQuantity(t *testing.T) {
+	t.Run("drop full stack when quantity >= stack count", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10).WithPosition(5, 5)
+
+		gold := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold.Item.StackCount = 10
+
+		em.AddToInventory(player.ID, gold.ID)
+		assert.Equal(t, 1, player.Inventory.Count())
+
+		// Drop all (or more)
+		success := em.DropItemQuantity(player.ID, gold.ID, 15)
+		assert.True(t, success)
+		assert.Equal(t, 0, player.Inventory.Count())
+		assert.NotNil(t, gold.Position)
+		assert.Equal(t, 5, gold.Position.X)
+	})
+
+	t.Run("drop nothing for non-stackable", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10).WithPosition(5, 5)
+
+		sword := em.CreateEntity(EntityTypeItem, "Sword").WithItem(50, "", 0)
+		em.AddToInventory(player.ID, sword.ID)
+
+		// Drop 1 from non-stackable - should drop entire item
+		success := em.DropItemQuantity(player.ID, sword.ID, 1)
+		assert.True(t, success)
+		assert.Equal(t, 0, player.Inventory.Count())
+	})
+
+	t.Run("drop zero quantity fails", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10).WithPosition(5, 5)
+
+		gold := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold.Item.StackCount = 10
+
+		em.AddToInventory(player.ID, gold.ID)
+
+		success := em.DropItemQuantity(player.ID, gold.ID, 0)
+		assert.False(t, success)
+		assert.Equal(t, 1, player.Inventory.Count())
+		assert.Equal(t, 10, gold.Item.StackCount)
+	})
+
+	t.Run("item not found returns false", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10).WithPosition(5, 5)
+
+		success := em.DropItemQuantity(player.ID, 9999, 5)
+		assert.False(t, success)
+	})
+
+	t.Run("player without position returns false", func(t *testing.T) {
+		em := NewEntityManager()
+		player := em.CreateEntity(EntityTypePlayer, "Player").WithInventory(10)
+
+		gold := em.CreateEntity(EntityTypeItem, "Gold").WithItem(1, "", 0).WithStackable(99)
+		gold.Item.StackCount = 10
+
+		player.Inventory.AddItem(gold)
+
+		success := em.DropItemQuantity(player.ID, gold.ID, 5)
+		assert.False(t, success)
 	})
 }

@@ -66,6 +66,11 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		r.DrawDungeon(screen, g)
 		r.DrawEntities(screen, g)
 	}
+
+	// Draw inventory UI when in inventory state
+	if g.State.CurrentState == core.StateInventory && g.InventoryUI != nil {
+		g.InventoryUI.Draw(screen, g.Player)
+	}
 }
 
 // getBackgroundColor returns the background color for a given game state.
