@@ -1,6 +1,32 @@
 // Package core provides core game systems without graphics dependencies.
 package core
 
+// VisibilityState represents the visibility state of a tile.
+type VisibilityState int
+
+const (
+	// VisibilityUnseen means the tile has never been seen by the player.
+	VisibilityUnseen VisibilityState = iota
+	// VisibilitySeen means the tile was previously visible but is now in fog of war.
+	VisibilitySeen
+	// VisibilityVisible means the tile is currently visible to the player.
+	VisibilityVisible
+)
+
+// String returns a string representation of the visibility state.
+func (v VisibilityState) String() string {
+	switch v {
+	case VisibilityUnseen:
+		return "unseen"
+	case VisibilitySeen:
+		return "seen"
+	case VisibilityVisible:
+		return "visible"
+	default:
+		return "unknown"
+	}
+}
+
 // VisionMap tracks tile visibility and exploration state.
 type VisionMap struct {
 	Width, Height int
@@ -57,6 +83,20 @@ func (vm *VisionMap) IsExplored(x, y int) bool {
 		return false
 	}
 	return vm.Explored[y][x]
+}
+
+// GetVisibilityState returns the visibility state of a tile.
+func (vm *VisionMap) GetVisibilityState(x, y int) VisibilityState {
+	if !vm.InBounds(x, y) {
+		return VisibilityUnseen
+	}
+	if vm.Visible[y][x] {
+		return VisibilityVisible
+	}
+	if vm.Explored[y][x] {
+		return VisibilitySeen
+	}
+	return VisibilityUnseen
 }
 
 // InBounds returns true if the coordinates are within the map.

@@ -3,6 +3,7 @@ package dungeon
 import (
 	"testing"
 
+	"github.com/ihavespoons/gametime/internal/core"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -906,4 +907,96 @@ func TestLevel_GetRandomFloorTile_EdgeCases(t *testing.T) {
 		tile := level.GetRandomFloorTile(rng)
 		assert.Nil(t, tile) // TileCorridor is not TileFloor
 	})
+}
+
+// Tests for GetVisibilityState
+
+func TestLevel_GetVisibilityState(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Initially all tiles are unseen
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(5, 5))
+
+	// Set a tile visible - should be visible
+	level.SetVisible(5, 5)
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(5, 5))
+
+	// Clear visibility - should be seen (fog of war)
+	level.ClearVisible()
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(5, 5))
+
+	// Unexplored tile should still be unseen
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(3, 3))
+}
+
+func TestLevel_GetVisibilityState_OutOfBounds(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Out of bounds should return unseen
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(-1, 0))
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(0, -1))
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(10, 0))
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(0, 10))
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(100, 100))
+}
+
+func TestLevel_GetVisibilityState_WithFOV(t *testing.T) {
+	level := NewLevel(15, 15, 0)
+
+	// Create an open room
+	for y := 2; y < 13; y++ {
+		for x := 2; x < 13; x++ {
+			level.SetTile(x, y, TileFloor)
+		}
+	}
+
+	// Compute FOV from one position
+	level.ComputeFOV(5, 7, 3)
+
+	// Tiles in FOV should be visible
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(5, 7))
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(6, 7))
+
+	// Tiles outside FOV should be unseen
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(12, 7))
+
+	// Move to new position and compute new FOV
+	level.ComputeFOV(10, 7, 3)
+
+	// Old tiles should now be seen (fog of war)
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(5, 7))
+
+	// New tiles should be visible
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(10, 7))
+}
+
+func TestLevel_GetVisibilityState_AllStates(t *testing.T) {
+	level := NewLevel(10, 10, 0)
+
+	// Set multiple tiles visible
+	level.SetVisible(1, 1)
+	level.SetVisible(2, 2)
+	level.SetVisible(3, 3)
+
+	// All should be visible
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(1, 1))
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(2, 2))
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(3, 3))
+
+	// Clear visibility
+	level.ClearVisible()
+
+	// All should now be seen (fog of war)
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(1, 1))
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(2, 2))
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(3, 3))
+
+	// Set one tile visible again
+	level.SetVisible(2, 2)
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(1, 1))
+	assert.Equal(t, core.VisibilityVisible, level.GetVisibilityState(2, 2))
+	assert.Equal(t, core.VisibilitySeen, level.GetVisibilityState(3, 3))
+
+	// Never explored tiles should be unseen
+	assert.Equal(t, core.VisibilityUnseen, level.GetVisibilityState(9, 9))
 }

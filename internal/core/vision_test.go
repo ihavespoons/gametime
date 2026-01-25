@@ -207,3 +207,74 @@ func TestVisionMap_IsExplored_OutOfBounds(t *testing.T) {
 	assert.False(t, vm.IsExplored(10, 0))
 	assert.False(t, vm.IsExplored(0, 10))
 }
+
+func TestVisibilityState_String(t *testing.T) {
+	tests := []struct {
+		state    VisibilityState
+		expected string
+	}{
+		{VisibilityUnseen, "unseen"},
+		{VisibilitySeen, "seen"},
+		{VisibilityVisible, "visible"},
+		{VisibilityState(999), "unknown"},
+	}
+
+	for _, tt := range tests {
+		assert.Equal(t, tt.expected, tt.state.String())
+	}
+}
+
+func TestVisionMap_GetVisibilityState(t *testing.T) {
+	vm := NewVisionMap(10, 10, 5)
+
+	// Initially all tiles are unseen
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(5, 5))
+
+	// Set a tile visible - should be visible
+	vm.SetVisible(5, 5)
+	assert.Equal(t, VisibilityVisible, vm.GetVisibilityState(5, 5))
+
+	// Clear visibility - should be seen (fog of war)
+	vm.ClearVisible()
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(5, 5))
+
+	// Unexplored tile should still be unseen
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(3, 3))
+
+	// Out of bounds should return unseen
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(-1, 0))
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(0, -1))
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(10, 0))
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(0, 10))
+}
+
+func TestVisionMap_GetVisibilityState_AllStates(t *testing.T) {
+	vm := NewVisionMap(10, 10, 5)
+
+	// Set multiple tiles visible
+	vm.SetVisible(1, 1)
+	vm.SetVisible(2, 2)
+	vm.SetVisible(3, 3)
+
+	// All should be visible
+	assert.Equal(t, VisibilityVisible, vm.GetVisibilityState(1, 1))
+	assert.Equal(t, VisibilityVisible, vm.GetVisibilityState(2, 2))
+	assert.Equal(t, VisibilityVisible, vm.GetVisibilityState(3, 3))
+
+	// Clear visibility
+	vm.ClearVisible()
+
+	// All should now be seen (fog of war)
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(1, 1))
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(2, 2))
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(3, 3))
+
+	// Set one tile visible again
+	vm.SetVisible(2, 2)
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(1, 1))
+	assert.Equal(t, VisibilityVisible, vm.GetVisibilityState(2, 2))
+	assert.Equal(t, VisibilitySeen, vm.GetVisibilityState(3, 3))
+
+	// Never explored tiles should be unseen
+	assert.Equal(t, VisibilityUnseen, vm.GetVisibilityState(9, 9))
+}

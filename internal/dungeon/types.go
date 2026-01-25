@@ -1,5 +1,7 @@
 package dungeon
 
+import "github.com/ihavespoons/gametime/internal/core"
+
 // TileType represents the type of a map tile
 type TileType int
 
@@ -276,6 +278,20 @@ func (l *Level) IsExplored(x, y int) bool {
 		return false
 	}
 	return l.Explored[y][x]
+}
+
+// GetVisibilityState returns the visibility state of a tile.
+func (l *Level) GetVisibilityState(x, y int) core.VisibilityState {
+	if !l.InBounds(x, y) {
+		return core.VisibilityUnseen
+	}
+	if l.Visible[y][x] {
+		return core.VisibilityVisible
+	}
+	if l.Explored[y][x] {
+		return core.VisibilitySeen
+	}
+	return core.VisibilityUnseen
 }
 
 // IsOpaque returns true if the tile blocks line of sight.
