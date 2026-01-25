@@ -128,3 +128,27 @@ func TestAssertNoPanic(t *testing.T) {
 		AssertNoPanic(t, safe, "should not panic")
 	})
 }
+
+func TestAssertInRange(t *testing.T) {
+	tests := []struct {
+		name  string
+		value int
+		min   int
+		max   int
+	}{
+		{"value within range", 5, 0, 10},
+		{"value at minimum", 0, 0, 10},
+		{"value at maximum", 10, 0, 10},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			// (test case values are already set in the struct)
+
+			// Act & Assert
+			// AssertInRange should not fail for values in range
+			AssertInRange(t, tt.value, tt.min, tt.max, "test_value")
+		})
+	}
+}
