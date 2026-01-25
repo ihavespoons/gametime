@@ -24,6 +24,7 @@ type Game struct {
 	Input       *InputHandler
 	Renderer    *Renderer
 	InventoryUI *InventoryUI
+	Assets      *AssetManager
 
 	// Dungeon
 	Dungeon *dungeon.Dungeon
@@ -42,7 +43,33 @@ func New() *Game {
 		Input:       NewInputHandler(),
 		Renderer:    NewRenderer(),
 		InventoryUI: NewInventoryUI(),
+		Assets:      NewAssetManager(DefaultAssetPath()),
 	}
+
+	// Load default assets and transfer to renderer
+	g.Assets.LoadDefaultAssets()
+	g.Assets.TransferToRenderer(g.Renderer)
+
+	return g
+}
+
+// NewWithAssetPath creates a new Game instance with a custom asset path.
+func NewWithAssetPath(assetPath string) *Game {
+	g := &Game{
+		Width:       config.TilesX(),
+		Height:      config.TilesY(),
+		Entities:    core.NewEntityManager(),
+		State:       core.NewStateManager(),
+		Input:       NewInputHandler(),
+		Renderer:    NewRenderer(),
+		InventoryUI: NewInventoryUI(),
+		Assets:      NewAssetManager(assetPath),
+	}
+
+	// Load default assets and transfer to renderer
+	g.Assets.LoadDefaultAssets()
+	g.Assets.TransferToRenderer(g.Renderer)
+
 	return g
 }
 
@@ -76,7 +103,8 @@ func (g *Game) InitGameWithSeed(seed int64) {
 		WithPosition(spawnX, spawnY).
 		WithStats(100, 10, 5).
 		WithRenderable('@', 255, 255, 255, 255).
-		WithSprite("player", 0, 0, config.TileSize, config.TileSize).
+		WithSprite("player", 0, 0, core.RPGSpriteWidth, core.RPGSpriteHeight).
+		WithAnimation(4, 8.0). // 4 frames at 8 FPS
 		WithBlocksMovement(true).
 		WithExperience().
 		WithInventory(20).

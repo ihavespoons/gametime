@@ -238,19 +238,21 @@ func (r *Renderer) drawSprite(screen *ebiten.Image, entity *core.Entity) {
 	// Draw options
 	op := &ebiten.DrawImageOptions{}
 
+	// Calculate scale to fit tile size
+	scaleX := float64(r.tileSize) / float64(sprite.Width)
+	scaleY := float64(r.tileSize) / float64(sprite.Height)
+
 	// Handle flipping
-	scaleX := 1.0
-	scaleY := 1.0
 	offsetX := 0.0
 	offsetY := 0.0
 
 	if sprite.FlipHorizontal {
-		scaleX = -1.0
-		offsetX = float64(sprite.Width)
+		scaleX = -scaleX
+		offsetX = float64(r.tileSize)
 	}
 	if sprite.FlipVertical {
-		scaleY = -1.0
-		offsetY = float64(sprite.Height)
+		scaleY = -scaleY
+		offsetY = float64(r.tileSize)
 	}
 
 	op.GeoM.Scale(scaleX, scaleY)

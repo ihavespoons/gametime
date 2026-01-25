@@ -39,6 +39,12 @@ type EnemyDefinition struct {
 	Sprite    *EnemySpriteInfo // Optional sprite info (nil = use glyph/color only)
 }
 
+// RPG spritesheet frame dimensions (spritesheets are 48x64 with 4 columns x 4 rows)
+const (
+	RPGSpriteWidth  = 12 // Each frame is 12 pixels wide
+	RPGSpriteHeight = 16 // Each frame is 16 pixels tall
+)
+
 // EnemyDefinitions maps enemy types to their definitions.
 // Sprite sheets are loaded at runtime; glyph/color is used as fallback.
 var EnemyDefinitions = map[EnemyType]EnemyDefinition{
@@ -53,13 +59,13 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 		Defense:   1,
 		MinLevel:  0,
 		Sprite: &EnemySpriteInfo{
-			SpriteSheet:     "retro_monsters",
-			SpriteX:         0, // Will be positioned in spritesheet
+			SpriteSheet:     "ninja", // Using ninja sprite for rat (small, quick)
+			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 1,
-			AnimationSpeed:  0,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
+			AnimationSpeed:  8,
 		},
 	},
 	EnemyTypeGoblin: {
@@ -76,9 +82,9 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 			SpriteSheet:     "thief", // Using thief sprite for goblin
 			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 12,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
 			AnimationSpeed:  8,
 		},
 	},
@@ -96,9 +102,9 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 			SpriteSheet:     "darkknight", // Using dark knight for skeleton
 			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 12,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
 			AnimationSpeed:  8,
 		},
 	},
@@ -116,9 +122,9 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 			SpriteSheet:     "berserker", // Using berserker for orc
 			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 12,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
 			AnimationSpeed:  8,
 		},
 	},
@@ -136,9 +142,9 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 			SpriteSheet:     "gladiator", // Using gladiator for troll
 			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 12,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
 			AnimationSpeed:  8,
 		},
 	},
@@ -156,9 +162,9 @@ var EnemyDefinitions = map[EnemyType]EnemyDefinition{
 			SpriteSheet:     "demon", // Using demon sprite for dragon
 			SpriteX:         0,
 			SpriteY:         0,
-			Width:           32,
-			Height:          32,
-			AnimationFrames: 12,
+			Width:           RPGSpriteWidth,
+			Height:          RPGSpriteHeight,
+			AnimationFrames: 4, // Use first row (4 frames)
 			AnimationSpeed:  8,
 		},
 	},
