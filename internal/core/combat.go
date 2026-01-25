@@ -240,8 +240,8 @@ func (cs *CombatState) AdvancePhase() {
 }
 
 // CalculateDamage computes damage dealt from attacker to defender.
-// Uses the formula: damage = max(1, attack - defense/2)
-// Includes equipment bonuses when available.
+// Uses the formula: damage = max(1, (attack + strength/2) - defense/2)
+// Includes equipment bonuses and strength modifier.
 func CalculateDamage(attacker, defender *Entity) int {
 	if attacker.Stats == nil || defender.Stats == nil {
 		return 0
@@ -250,8 +250,10 @@ func CalculateDamage(attacker, defender *Entity) int {
 	// Use total attack and defense (includes equipment bonuses)
 	attack := attacker.GetTotalAttack()
 	defense := defender.GetTotalDefense()
+	strength := attacker.GetTotalStrength()
 
-	damage := attack - defense/2
+	// Strength adds bonus damage (half of strength value)
+	damage := attack + strength/2 - defense/2
 	if damage < 1 {
 		damage = 1 // Minimum damage
 	}
