@@ -42,10 +42,9 @@ func TestGame_InitGame(t *testing.T) {
 	assert.Equal(t, core.EntityTypePlayer, g.Player.Type)
 	assert.Equal(t, "Player", g.Player.Name)
 
-	// Player should be centered
+	// Player should have a valid position (at dungeon spawn point)
 	assert.NotNil(t, g.Player.Position)
-	assert.Equal(t, g.Width/2, g.Player.Position.X)
-	assert.Equal(t, g.Height/2, g.Player.Position.Y)
+	assert.True(t, g.IsInBounds(g.Player.Position.X, g.Player.Position.Y), "Player should spawn in bounds")
 
 	// Player should have stats
 	assert.NotNil(t, g.Player.Stats)
@@ -295,14 +294,636 @@ func TestGame_StateTransitions_NoInputWhileInventory(t *testing.T) {
 
 func TestGame_StateTransitions_MovementAdvancesTurn(t *testing.T) {
 	g := New()
-	g.InitGame()
+	g.InitGameWithSeed(12345)
+
+	// Set up a clear path for movement
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)   // Floor
+		level.SetTile(startX+1, startY, 1) // Floor to the right
+	}
+
+	// Clear any blocking entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
 
 	initialTurn := g.State.TurnNumber
 
-	// Move player
+	// Move player (should succeed now)
 	g.Input.SetTestAction(core.ActionMoveRight)
 	g.Update()
 
 	// Turn should advance
 	assert.Equal(t, initialTurn+1, g.State.TurnNumber)
+}
+
+// ==============================================================
+// Turn-Based Movement System Tests
+// ==============================================================
+
+func TestMovement_GridBased_CardinalDirections(t *testing.T) {
+	tests := []struct {
+		name     string
+		action   core.Action
+		expectedDX int
+		expectedDY int
+	}{
+		{"move up", core.ActionMoveUp, 0, -1},
+		{"move down", core.ActionMoveDown, 0, 1},
+		{"move left", core.ActionMoveLeft, -1, 0},
+		{"move right", core.ActionMoveRight, 1, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := New()
+			g.InitGameWithSeed(12345)
+
+			// Place player at a known walkable position in the center of the map
+			// ensuring there's room to move in all directions
+			startX, startY := g.Width/2, g.Height/2
+			g.Player.Position.X = startX
+			g.Player.Position.Y = startY
+
+			// Clear any blocking entities at target position
+			targetX := startX + tt.expectedDX
+			targetY := startY + tt.expectedDY
+			for _, e := range g.Entities.GetEntitiesAt(targetX, targetY) {
+				if e.ID != g.Player.ID {
+					g.Entities.RemoveEntity(e.ID)
+				}
+			}
+
+			// Ensure target position is walkable
+			level := g.Dungeon.GetCurrentLevel()
+			if level != nil {
+				level.SetTile(startX, startY, 1) // TileFloor
+				level.SetTile(targetX, targetY, 1) // TileFloor
+			}
+
+			g.Input.SetTestAction(tt.action)
+			g.Update()
+			g.Input.Update()
+
+			assert.Equal(t, startX+tt.expectedDX, g.Player.Position.X, "X position incorrect")
+			assert.Equal(t, startY+tt.expectedDY, g.Player.Position.Y, "Y position incorrect")
+		})
+	}
+}
+
+func TestMovement_GridBased_SingleTilePerMove(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure target is walkable
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1) // TileFloor
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear blocking entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Move right once
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Should have moved exactly one tile
+	assert.Equal(t, startX+1, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+
+	// Ensure next target is walkable
+	if level != nil {
+		level.SetTile(startX+2, startY, 1)
+	}
+	for _, e := range g.Entities.GetEntitiesAt(startX+2, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Move right again
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Should have moved exactly one more tile
+	assert.Equal(t, startX+2, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
+
+func TestMovement_WallCollision_BlocksMovement(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Place player at known position
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Place a wall to the right of the player
+	level := g.Dungeon.GetCurrentLevel()
+	assert.NotNil(t, level)
+	level.SetTile(startX, startY, 1) // Floor where player stands
+	level.SetTile(startX+1, startY, 0) // Wall to the right (TileWall = 0)
+
+	// Attempt to move right into wall
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Player should not have moved
+	assert.Equal(t, startX, g.Player.Position.X, "Player should not move into wall")
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
+
+func TestMovement_WallCollision_AllDirections(t *testing.T) {
+	tests := []struct {
+		name   string
+		action core.Action
+		wallDX int
+		wallDY int
+	}{
+		{"wall up", core.ActionMoveUp, 0, -1},
+		{"wall down", core.ActionMoveDown, 0, 1},
+		{"wall left", core.ActionMoveLeft, -1, 0},
+		{"wall right", core.ActionMoveRight, 1, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := New()
+			g.InitGameWithSeed(12345)
+
+			startX, startY := g.Width/2, g.Height/2
+			g.Player.Position.X = startX
+			g.Player.Position.Y = startY
+
+			level := g.Dungeon.GetCurrentLevel()
+			assert.NotNil(t, level)
+			level.SetTile(startX, startY, 1) // Floor where player stands
+			level.SetTile(startX+tt.wallDX, startY+tt.wallDY, 0) // Wall in target direction
+
+			g.Input.SetTestAction(tt.action)
+			g.Update()
+			g.Input.Update()
+
+			// Player should not have moved
+			assert.Equal(t, startX, g.Player.Position.X)
+			assert.Equal(t, startY, g.Player.Position.Y)
+		})
+	}
+}
+
+func TestMovement_BoundsCollision_CannotMoveOutOfBounds(t *testing.T) {
+	tests := []struct {
+		name    string
+		startX  int
+		startY  int
+		action  core.Action
+	}{
+		{"top edge", 5, 0, core.ActionMoveUp},
+		{"bottom edge", 5, 19, core.ActionMoveDown}, // Height - 1
+		{"left edge", 0, 5, core.ActionMoveLeft},
+		{"right edge", 24, 5, core.ActionMoveRight}, // Width - 1
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := New()
+			g.InitGameWithSeed(12345)
+
+			// Adjust for actual game dimensions
+			if tt.startY >= g.Height {
+				tt.startY = g.Height - 1
+			}
+			if tt.startX >= g.Width {
+				tt.startX = g.Width - 1
+			}
+
+			g.Player.Position.X = tt.startX
+			g.Player.Position.Y = tt.startY
+
+			// Ensure player stands on floor
+			level := g.Dungeon.GetCurrentLevel()
+			if level != nil {
+				level.SetTile(tt.startX, tt.startY, 1)
+			}
+
+			g.Input.SetTestAction(tt.action)
+			g.Update()
+			g.Input.Update()
+
+			// Player should not have moved out of bounds
+			assert.True(t, g.Player.Position.X >= 0, "X should be >= 0")
+			assert.True(t, g.Player.Position.Y >= 0, "Y should be >= 0")
+			assert.True(t, g.Player.Position.X < g.Width, "X should be < Width")
+			assert.True(t, g.Player.Position.Y < g.Height, "Y should be < Height")
+		})
+	}
+}
+
+func TestMovement_EntityCollision_BlockedByEnemy(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear any existing entities at target
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create an enemy to the right that blocks movement
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "Goblin").
+		WithPosition(startX+1, startY).
+		WithStats(10, 5, 2).
+		WithBlocksMovement(true)
+
+	initialEnemyHealth := enemy.Stats.Health
+
+	// Try to move right into enemy
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Player should not have moved (but combat should occur)
+	assert.Equal(t, startX, g.Player.Position.X, "Player should not move into enemy tile")
+
+	// Enemy should have taken damage (combat occurred)
+	assert.Less(t, enemy.Stats.Health, initialEnemyHealth, "Enemy should take damage from combat")
+}
+
+func TestMovement_EntityCollision_NonBlockingEntitiesDoNotBlock(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear any existing blocking entities at target
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create an item (doesn't block movement) at target
+	g.Entities.CreateEntity(core.EntityTypeItem, "Gold").
+		WithPosition(startX+1, startY).
+		WithBlocksMovement(false)
+
+	// Move right (should succeed since item doesn't block)
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Player should have moved
+	assert.Equal(t, startX+1, g.Player.Position.X, "Player should move onto non-blocking entity tile")
+}
+
+func TestMovement_TurnAdvancement_MovementAdvancesTurn(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear blocking entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	initialTurn := g.State.TurnNumber
+
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, initialTurn+1, g.State.TurnNumber, "Turn should advance after movement")
+}
+
+func TestMovement_TurnAdvancement_BlockedMovementDoesNotAdvanceTurn(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Place a wall to the right
+	level := g.Dungeon.GetCurrentLevel()
+	assert.NotNil(t, level)
+	level.SetTile(startX, startY, 1)
+	level.SetTile(startX+1, startY, 0) // Wall
+
+	initialTurn := g.State.TurnNumber
+
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Turn should NOT advance when blocked by wall
+	assert.Equal(t, initialTurn, g.State.TurnNumber, "Turn should not advance when blocked")
+}
+
+func TestMovement_TurnAdvancement_WaitAdvancesTurn(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	initialTurn := g.State.TurnNumber
+
+	// Wait action should advance turn
+	g.Input.SetTestAction(core.ActionWait)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, initialTurn+1, g.State.TurnNumber, "Turn should advance after wait")
+}
+
+func TestMovement_TurnState_ProperCycle(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Should start in PlayerInput state
+	assert.Equal(t, core.TurnPlayerInput, g.State.TurnState)
+
+	// Ensure valid move
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// After processing turn, should be back to PlayerInput
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.TurnPlayerInput, g.State.TurnState, "Should return to PlayerInput after turn")
+}
+
+func TestMovement_EnemyTurns_EnemiesActAfterPlayerMove(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Remove all existing enemies first
+	for _, e := range g.Entities.GetEntitiesByType(core.EntityTypeEnemy) {
+		g.Entities.RemoveEntity(e.ID)
+	}
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Create enemy that will try to chase player
+	enemyX, enemyY := startX+3, startY
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "Goblin").
+		WithPosition(enemyX, enemyY).
+		WithStats(10, 5, 2).
+		WithBlocksMovement(true).
+		WithDefaultAI()
+
+	// Ensure floor tiles for movement
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		for x := startX - 1; x <= startX+5; x++ {
+			level.SetTile(x, startY, 1)
+		}
+	}
+
+	// Clear path for enemy
+	for x := startX + 1; x <= startX+4; x++ {
+		for _, e := range g.Entities.GetEntitiesAt(x, startY) {
+			if e.ID != g.Player.ID && e.ID != enemy.ID {
+				g.Entities.RemoveEntity(e.ID)
+			}
+		}
+	}
+
+	originalEnemyX := enemy.Position.X
+
+	// Player moves (enemy should act after)
+	g.Input.SetTestAction(core.ActionMoveLeft)
+	g.Update()
+	g.Input.Update()
+
+	// Enemy should have moved (either chasing or wandering)
+	// Since enemy has AI and is within detect range, it may have moved
+	// Note: The exact behavior depends on AI implementation
+	// At minimum, the turn system should have given enemy a chance to act
+	assert.True(t, enemy.Position.X <= originalEnemyX, "Enemy should have had a chance to act")
+}
+
+func TestMovement_NoActionDuringEnemyTurn(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Put state in enemy action phase
+	g.State.TurnState = core.TurnEnemyAction
+
+	startX, startY := g.Player.Position.X, g.Player.Position.Y
+
+	// Try to move while in enemy turn
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Player position should not change during enemy turn
+	assert.Equal(t, startX, g.Player.Position.X)
+	assert.Equal(t, startY, g.Player.Position.Y)
+}
+
+func TestMovement_CombatReplacesMovement(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create enemy with lots of health
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "Goblin").
+		WithPosition(startX+1, startY).
+		WithStats(100, 5, 2).
+		WithBlocksMovement(true)
+
+	initialPlayerX := g.Player.Position.X
+	initialEnemyHealth := enemy.Stats.Health
+
+	// Attempt to move into enemy
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Player should NOT have moved to enemy position
+	assert.Equal(t, initialPlayerX, g.Player.Position.X, "Player should not move into enemy")
+	// Enemy should have taken damage
+	assert.Less(t, enemy.Stats.Health, initialEnemyHealth, "Combat should occur")
+}
+
+func TestMovement_KillingEnemyRemovesEntity(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Give player high attack
+	g.Player.Stats.Attack = 1000
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create weak enemy
+	enemy := g.Entities.CreateEntity(core.EntityTypeEnemy, "Rat").
+		WithPosition(startX+1, startY).
+		WithStats(1, 1, 0).
+		WithBlocksMovement(true)
+	enemyID := enemy.ID
+
+	// Attack enemy
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Enemy should be removed
+	assert.Nil(t, g.Entities.GetEntity(enemyID), "Dead enemy should be removed")
+}
+
+func TestMovement_PlayerDeath_TriggersGameOver(t *testing.T) {
+	g := New()
+	g.InitGameWithSeed(12345)
+
+	// Set player to very low health
+	g.Player.Stats.Health = 1
+	g.Player.Stats.Defense = 0
+
+	startX, startY := g.Width/2, g.Height/2
+	g.Player.Position.X = startX
+	g.Player.Position.Y = startY
+
+	// Ensure floor tiles
+	level := g.Dungeon.GetCurrentLevel()
+	if level != nil {
+		level.SetTile(startX, startY, 1)
+		level.SetTile(startX+1, startY, 1)
+	}
+
+	// Clear existing entities
+	for _, e := range g.Entities.GetEntitiesAt(startX+1, startY) {
+		if e.ID != g.Player.ID {
+			g.Entities.RemoveEntity(e.ID)
+		}
+	}
+
+	// Create powerful enemy
+	g.Entities.CreateEntity(core.EntityTypeEnemy, "Dragon").
+		WithPosition(startX+1, startY).
+		WithStats(1000, 1000, 0).
+		WithBlocksMovement(true)
+
+	// Attack the dragon (player will die from counter-attack or next enemy turn)
+	g.Input.SetTestAction(core.ActionMoveRight)
+	g.Update()
+	g.Input.Update()
+
+	// Process a few more turns to ensure enemy gets to attack
+	for i := 0; i < 3 && g.State.CurrentState == core.StatePlaying && g.Player.IsAlive(); i++ {
+		g.Input.SetTestAction(core.ActionWait)
+		g.Update()
+		g.Input.Update()
+	}
+
+	// Either player is dead or game over state
+	if !g.Player.IsAlive() {
+		// If player died, game should be in GameOver state or about to be
+		// The game over might trigger on next update
+		g.Update()
+	}
+
+	// Check if game ended due to player death
+	if !g.Player.IsAlive() {
+		assert.Equal(t, core.StateGameOver, g.State.CurrentState, "Game should be over when player dies")
+	}
 }

@@ -154,10 +154,6 @@ type Velocity struct {
 	Speed float64 // Movement speed multiplier (1.0 = normal)
 }
 
-<<<<<<< HEAD
-
-=======
->>>>>>> origin/main
 // Item contains data for entities that can be picked up or used.
 type Item struct {
 	Stackable  bool   // Can this item stack?
@@ -199,11 +195,8 @@ type Entity struct {
 	Item       *Item
 	Experience *Experience
 	Consumable *Consumable
-<<<<<<< HEAD
 	Equipment  *Equipment  // For entities that can equip items (player, NPCs)
 	Equippable *Equippable // For items that can be equipped
-=======
->>>>>>> origin/main
 
 	// Flags
 	BlocksMovement bool
@@ -311,10 +304,6 @@ func (e *Entity) WithVelocity(dx, dy int, speed float64) *Entity {
 	return e
 }
 
-<<<<<<< HEAD
-
-=======
->>>>>>> origin/main
 // WithExperience adds an experience component to the entity.
 func (e *Entity) WithExperience() *Entity {
 	e.Experience = NewExperience()
