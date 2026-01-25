@@ -127,11 +127,15 @@ func (g *Game) spawnEnemiesForCurrentLevel(seed int64) {
 		return
 	}
 
-	// Convert dungeon rooms to positions
-	var roomCenters []core.Position
+	// Convert dungeon rooms to RoomBounds for better placement
+	var roomBounds []core.RoomBounds
 	for _, room := range level.Rooms {
-		center := room.Center()
-		roomCenters = append(roomCenters, core.Position{X: center.X, Y: center.Y})
+		roomBounds = append(roomBounds, core.RoomBounds{
+			X:      room.X,
+			Y:      room.Y,
+			Width:  room.Width,
+			Height: room.Height,
+		})
 	}
 
 	playerX, playerY := g.Width/2, g.Height/2
@@ -143,7 +147,12 @@ func (g *Game) spawnEnemiesForCurrentLevel(seed int64) {
 	// Create RNG with seed based on level depth
 	rng := rand.New(rand.NewSource(seed + int64(level.Depth*1000)))
 
-	g.Entities.SpawnEnemiesForLevel(roomCenters, level.Depth, playerX, playerY, rng)
+	// Use room-aware spawning with walkability validation
+	isWalkable := func(x, y int) bool {
+		return level.IsWalkable(x, y)
+	}
+
+	g.Entities.SpawnEnemiesForLevelWithRooms(roomBounds, level.Depth, playerX, playerY, rng, isWalkable)
 }
 
 // spawnItemsForCurrentLevel spawns items on the current dungeon level.
