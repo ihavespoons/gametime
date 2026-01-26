@@ -1,6 +1,10 @@
 # Binary
 gametime
 
+# Test coverage
+coverage.out
+coverage.html
+
 # IDE
 .idea/
 .vscode/

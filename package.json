@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "description": "2D Roguelike Game built with Go and ebitengine",
   "scripts": {
+    "build": "make build",
     "test": "make test-headless",
     "test:full": "make test",
     "test:watch": "while true; do make test; inotifywait -qre modify --include '.*\\.go$' . 2>/dev/null || sleep 2; done",
     "test:coverage": "make test-coverage-headless",
-    "test:coverage:full": "make test-coverage"
+    "test:coverage:full": "make test-coverage",
+    "lint": "make lint",
+    "fmt": "make fmt",
+    "check": "make check"
   },
   "keywords": [
     "roguelike",
