@@ -84,6 +84,12 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 	bgColor := r.getBackgroundColor(g.State.CurrentState)
 	screen.Fill(bgColor)
 
+	// Get screen shake offset
+	shakeX, shakeY := 0.0, 0.0
+	if g.Effects != nil {
+		shakeX, shakeY = g.Effects.GetShakeOffset()
+	}
+
 	// Handle different game states
 	switch g.State.CurrentState {
 	case core.StateTitle:
@@ -116,8 +122,12 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		return
 
 	case core.StatePlaying:
-		r.DrawDungeon(screen, g)
-		r.DrawEntities(screen, g)
+		r.DrawDungeonWithOffset(screen, g, shakeX, shakeY)
+		r.DrawEntitiesWithOffset(screen, g, shakeX, shakeY)
+		// Draw effects (damage numbers, etc.)
+		if g.Effects != nil {
+			g.Effects.Draw(screen)
+		}
 		// Draw HUD
 		if g.HUD != nil {
 			g.HUD.Draw(screen, g.Player, g.State, g.GetCurrentDepth())
@@ -133,24 +143,28 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		}
 
 	case core.StatePaused:
-		r.DrawDungeon(screen, g)
-		r.DrawEntities(screen, g)
+		r.DrawDungeonWithOffset(screen, g, shakeX, shakeY)
+		r.DrawEntitiesWithOffset(screen, g, shakeX, shakeY)
 		// Draw pause overlay
 		if g.Menu != nil {
 			g.Menu.DrawPauseScreen(screen)
 		}
 
 	case core.StateInventory:
-		r.DrawDungeon(screen, g)
-		r.DrawEntities(screen, g)
+		r.DrawDungeonWithOffset(screen, g, shakeX, shakeY)
+		r.DrawEntitiesWithOffset(screen, g, shakeX, shakeY)
 		// Draw inventory UI
 		if g.InventoryUI != nil {
 			g.InventoryUI.Draw(screen, g.Player)
 		}
 
 	case core.StateCombat:
-		r.DrawDungeon(screen, g)
-		r.DrawEntities(screen, g)
+		r.DrawDungeonWithOffset(screen, g, shakeX, shakeY)
+		r.DrawEntitiesWithOffset(screen, g, shakeX, shakeY)
+		// Draw effects (damage numbers, etc.)
+		if g.Effects != nil {
+			g.Effects.Draw(screen)
+		}
 		// Draw HUD during combat
 		if g.HUD != nil {
 			g.HUD.Draw(screen, g.Player, g.State, g.GetCurrentDepth())
@@ -243,6 +257,11 @@ func (r *Renderer) intToString(n int) string {
 
 // DrawDungeon renders the dungeon tiles with fog of war.
 func (r *Renderer) DrawDungeon(screen *ebiten.Image, g *Game) {
+	r.DrawDungeonWithOffset(screen, g, 0, 0)
+}
+
+// DrawDungeonWithOffset renders the dungeon tiles with an optional screen shake offset.
+func (r *Renderer) DrawDungeonWithOffset(screen *ebiten.Image, g *Game, offsetX, offsetY float64) {
 	level := g.GetCurrentLevel()
 	if level == nil {
 		return
@@ -267,7 +286,7 @@ func (r *Renderer) DrawDungeon(screen *ebiten.Image, g *Game) {
 
 			if tileImg != nil {
 				op := &ebiten.DrawImageOptions{}
-				op.GeoM.Translate(float64(x*r.tileSize), float64(y*r.tileSize))
+				op.GeoM.Translate(float64(x*r.tileSize)+offsetX, float64(y*r.tileSize)+offsetY)
 				screen.DrawImage(tileImg, op)
 			}
 		}
@@ -316,6 +335,11 @@ func (r *Renderer) getTileImageFog(tile dungeon.TileType) *ebiten.Image {
 
 // DrawEntities renders all visible entities (only those in visible tiles).
 func (r *Renderer) DrawEntities(screen *ebiten.Image, g *Game) {
+	r.DrawEntitiesWithOffset(screen, g, 0, 0)
+}
+
+// DrawEntitiesWithOffset renders all visible entities with an optional screen shake offset.
+func (r *Renderer) DrawEntitiesWithOffset(screen *ebiten.Image, g *Game, offsetX, offsetY float64) {
 	level := g.GetCurrentLevel()
 	entities := g.Entities.GetEntities()
 
@@ -334,21 +358,26 @@ func (r *Renderer) DrawEntities(screen *ebiten.Image, g *Game) {
 
 		// Try sprite rendering first, then fallback to renderable (glyph)
 		if entity.Sprite != nil {
-			r.drawSprite(screen, entity)
+			r.drawSpriteWithOffset(screen, entity, offsetX, offsetY)
 		} else if entity.Renderable != nil {
-			r.drawRenderable(screen, entity)
+			r.drawRenderableWithOffset(screen, entity, offsetX, offsetY)
 		}
 	}
 }
 
 // drawSprite draws an entity using its sprite component.
 func (r *Renderer) drawSprite(screen *ebiten.Image, entity *core.Entity) {
+	r.drawSpriteWithOffset(screen, entity, 0, 0)
+}
+
+// drawSpriteWithOffset draws an entity using its sprite component with an offset.
+func (r *Renderer) drawSpriteWithOffset(screen *ebiten.Image, entity *core.Entity, shakeOffsetX, shakeOffsetY float64) {
 	sprite := entity.Sprite
 	sheet := r.getSpriteSheet(sprite.SpriteSheet)
 	if sheet == nil {
 		// Fall back to renderable if sprite sheet not loaded
 		if entity.Renderable != nil {
-			r.drawRenderable(screen, entity)
+			r.drawRenderableWithOffset(screen, entity, shakeOffsetX, shakeOffsetY)
 		}
 		return
 	}
@@ -384,13 +413,18 @@ func (r *Renderer) drawSprite(screen *ebiten.Image, entity *core.Entity) {
 
 	op.GeoM.Scale(scaleX, scaleY)
 	op.GeoM.Translate(offsetX, offsetY)
-	op.GeoM.Translate(float64(entity.Position.X*r.tileSize), float64(entity.Position.Y*r.tileSize))
+	op.GeoM.Translate(float64(entity.Position.X*r.tileSize)+shakeOffsetX, float64(entity.Position.Y*r.tileSize)+shakeOffsetY)
 
 	screen.DrawImage(subImg, op)
 }
 
 // drawRenderable draws an entity using its renderable component (glyph-based).
 func (r *Renderer) drawRenderable(screen *ebiten.Image, entity *core.Entity) {
+	r.drawRenderableWithOffset(screen, entity, 0, 0)
+}
+
+// drawRenderableWithOffset draws an entity using its renderable component with an offset.
+func (r *Renderer) drawRenderableWithOffset(screen *ebiten.Image, entity *core.Entity, shakeOffsetX, shakeOffsetY float64) {
 	rend := entity.Renderable
 
 	// Create a colored square for the entity
@@ -403,7 +437,7 @@ func (r *Renderer) drawRenderable(screen *ebiten.Image, entity *core.Entity) {
 	entityImg.Fill(entityColor)
 
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(float64(x+1), float64(y+1))
+	op.GeoM.Translate(float64(x+1)+shakeOffsetX, float64(y+1)+shakeOffsetY)
 	screen.DrawImage(entityImg, op)
 }
 

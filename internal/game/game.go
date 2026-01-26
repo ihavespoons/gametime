@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image/color"
 	"math/rand"
 	"time"
 
@@ -25,6 +26,8 @@ type Game struct {
 	Renderer    *Renderer
 	InventoryUI *InventoryUI
 	Assets      *AssetManager
+	Audio       *AudioManager
+	Effects     *EffectsManager
 
 	// UI components
 	HUD        *HUD
@@ -54,6 +57,8 @@ func New() *Game {
 		Renderer:       NewRenderer(),
 		InventoryUI:    NewInventoryUI(),
 		Assets:         NewAssetManager(DefaultAssetPath()),
+		Audio:          NewAudioManager(DefaultAudioPath()),
+		Effects:        NewEffectsManager(),
 		HUD:            NewHUD(),
 		Menu:           NewMenuUI(),
 		CombatUI:       NewCombatUI(),
@@ -65,6 +70,13 @@ func New() *Game {
 	// Load default assets and transfer to renderer
 	g.Assets.LoadDefaultAssets()
 	g.Assets.TransferToRenderer(g.Renderer)
+
+	// Load default sounds
+	g.Audio.LoadDefaultSounds()
+
+	// Sync audio settings
+	g.Audio.SetSoundVolume(g.SettingsUI.Settings.SoundVolume)
+	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
 
 	return g
 }
@@ -80,6 +92,8 @@ func NewWithAssetPath(assetPath string) *Game {
 		Renderer:       NewRenderer(),
 		InventoryUI:    NewInventoryUI(),
 		Assets:         NewAssetManager(assetPath),
+		Audio:          NewAudioManager(DefaultAudioPath()),
+		Effects:        NewEffectsManager(),
 		HUD:            NewHUD(),
 		Menu:           NewMenuUI(),
 		CombatUI:       NewCombatUI(),
@@ -91,6 +105,13 @@ func NewWithAssetPath(assetPath string) *Game {
 	// Load default assets and transfer to renderer
 	g.Assets.LoadDefaultAssets()
 	g.Assets.TransferToRenderer(g.Renderer)
+
+	// Load default sounds
+	g.Audio.LoadDefaultSounds()
+
+	// Sync audio settings
+	g.Audio.SetSoundVolume(g.SettingsUI.Settings.SoundVolume)
+	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
 
 	return g
 }
@@ -205,6 +226,9 @@ func (g *Game) spawnItemsForCurrentLevel(seed int64) {
 
 // Update handles game logic updates. Called every tick (60 times per second by default).
 func (g *Game) Update() error {
+	// Update visual effects
+	g.Effects.Update()
+
 	// Process input - use combat-specific input when in combat
 	var action core.Action
 	if g.State.CurrentState == core.StateCombat {
@@ -241,6 +265,7 @@ func (g *Game) Update() error {
 
 func (g *Game) updateTitle(action core.Action) {
 	if action == core.ActionConfirm {
+		g.Audio.PlaySound(SoundMenuConfirm)
 		g.State.OpenMainMenu()
 	}
 }
@@ -248,16 +273,19 @@ func (g *Game) updateTitle(action core.Action) {
 func (g *Game) updateMainMenu(action core.Action) {
 	// Handle navigation
 	if action == core.ActionMoveUp {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.MainMenu.MoveSelection(-1)
 		return
 	}
 	if action == core.ActionMoveDown {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.MainMenu.MoveSelection(1)
 		return
 	}
 
 	// Handle cancel - return to title
 	if action == core.ActionCancel {
+		g.Audio.PlaySound(SoundMenuCancel)
 		g.State.ReturnToTitle()
 		return
 	}
@@ -270,17 +298,21 @@ func (g *Game) updateMainMenu(action core.Action) {
 
 		switch g.MainMenu.GetSelectedOption() {
 		case MainMenuNewGame:
+			g.Audio.PlaySound(SoundGameStart)
 			g.InitGame()
 			g.GameInProgress = true
 			g.MainMenu.SetHasSaveGame(true)
 		case MainMenuContinue:
 			// Resume the existing game
 			if g.GameInProgress && g.Player != nil {
+				g.Audio.PlaySound(SoundMenuConfirm)
 				g.State.SetState(core.StatePlaying)
 			}
 		case MainMenuSettings:
+			g.Audio.PlaySound(SoundMenuConfirm)
 			g.State.OpenSettings()
 		case MainMenuQuit:
+			g.Audio.PlaySound(SoundMenuCancel)
 			// Return to title screen
 			g.State.ReturnToTitle()
 		}
@@ -290,10 +322,12 @@ func (g *Game) updateMainMenu(action core.Action) {
 func (g *Game) updateSettings(action core.Action) {
 	// Handle navigation
 	if action == core.ActionMoveUp {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.SettingsUI.MoveSelection(-1)
 		return
 	}
 	if action == core.ActionMoveDown {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.SettingsUI.MoveSelection(1)
 		return
 	}
@@ -301,15 +335,20 @@ func (g *Game) updateSettings(action core.Action) {
 	// Handle value adjustment
 	if action == core.ActionMoveLeft {
 		g.SettingsUI.AdjustValue(-1)
+		g.syncAudioSettings()
+		g.Audio.PlaySound(SoundMenuSelect)
 		return
 	}
 	if action == core.ActionMoveRight {
 		g.SettingsUI.AdjustValue(1)
+		g.syncAudioSettings()
+		g.Audio.PlaySound(SoundMenuSelect)
 		return
 	}
 
 	// Handle cancel or back button
 	if action == core.ActionCancel || (action == core.ActionConfirm && g.SettingsUI.IsBackSelected()) {
+		g.Audio.PlaySound(SoundMenuCancel)
 		g.State.CloseSettings()
 		return
 	}
@@ -317,18 +356,27 @@ func (g *Game) updateSettings(action core.Action) {
 	// Handle confirm for toggle options
 	if action == core.ActionConfirm {
 		if g.SettingsUI.GetSelectedOption() == SettingsShowFPS {
+			g.Audio.PlaySound(SoundMenuConfirm)
 			g.SettingsUI.AdjustValue(1) // Toggle
 		}
 	}
 }
 
+// syncAudioSettings syncs the settings UI volume values to the audio manager.
+func (g *Game) syncAudioSettings() {
+	g.Audio.SetSoundVolume(g.SettingsUI.Settings.SoundVolume)
+	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
+}
+
 func (g *Game) updatePlaying(action core.Action) {
 	if action == core.ActionPause {
+		g.Audio.PlaySound(SoundPause)
 		g.State.Pause()
 		return
 	}
 
 	if action == core.ActionInventory {
+		g.Audio.PlaySound(SoundMenuConfirm)
 		g.State.ToggleInventory()
 		return
 	}
@@ -361,16 +409,19 @@ func (g *Game) updatePlaying(action core.Action) {
 func (g *Game) updatePaused(action core.Action) {
 	// Handle navigation
 	if action == core.ActionMoveUp {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.Menu.MovePauseSelection(-1)
 		return
 	}
 	if action == core.ActionMoveDown {
+		g.Audio.PlaySound(SoundMenuSelect)
 		g.Menu.MovePauseSelection(1)
 		return
 	}
 
 	// Handle quick resume with P
 	if action == core.ActionPause {
+		g.Audio.PlaySound(SoundUnpause)
 		g.State.Pause()
 		g.Menu.ResetPauseSelection()
 		return
@@ -378,6 +429,7 @@ func (g *Game) updatePaused(action core.Action) {
 
 	// Handle cancel - resume game
 	if action == core.ActionCancel {
+		g.Audio.PlaySound(SoundUnpause)
 		g.State.Pause()
 		g.Menu.ResetPauseSelection()
 		return
@@ -387,11 +439,14 @@ func (g *Game) updatePaused(action core.Action) {
 	if action == core.ActionConfirm {
 		switch g.Menu.GetPauseSelectedOption() {
 		case PauseMenuResume:
+			g.Audio.PlaySound(SoundUnpause)
 			g.State.Pause()
 			g.Menu.ResetPauseSelection()
 		case PauseMenuSettings:
+			g.Audio.PlaySound(SoundMenuConfirm)
 			g.State.OpenSettings()
 		case PauseMenuMainMenu:
+			g.Audio.PlaySound(SoundMenuConfirm)
 			// Return to main menu, keeping game state for continue
 			g.State.ReturnToMainMenu()
 			g.Menu.ResetPauseSelection()
@@ -401,6 +456,7 @@ func (g *Game) updatePaused(action core.Action) {
 
 func (g *Game) updateGameOver(action core.Action) {
 	if action == core.ActionConfirm {
+		g.Audio.PlaySound(SoundMenuConfirm)
 		// Reset game and go to main menu
 		g.Entities = core.NewEntityManager()
 		g.State = core.NewStateManager()
@@ -423,6 +479,7 @@ func (g *Game) updateInventory(action core.Action) {
 	g.handleInventoryMouse()
 
 	if action == core.ActionInventory || action == core.ActionCancel {
+		g.Audio.PlaySound(SoundMenuCancel)
 		g.State.ToggleInventory()
 		g.InventoryUI.ResetSelection()
 		g.InventoryUI.CancelDrag()
@@ -484,6 +541,7 @@ func (g *Game) updateCombat(action core.Action) {
 		case core.CombatPhaseVictory:
 			g.handleCombatVictory()
 		case core.CombatPhaseDefeat:
+			g.Audio.PlaySound(SoundDefeat)
 			g.State.HandleCombatDefeat()
 		case core.CombatPhaseFlee:
 			g.State.HandleCombatFlee()
@@ -518,6 +576,7 @@ func (g *Game) enterCombatWith(enemy *core.Entity) {
 
 	participants := []*core.Entity{g.Player, enemy}
 	if g.State.EnterCombat(participants) {
+		g.Audio.PlaySound(SoundCombatStart)
 		g.State.AddMessage("Combat with " + enemy.Name + "!")
 	}
 }
@@ -540,6 +599,7 @@ func (g *Game) handleCombatPlayerTurn(action core.Action) {
 	switch action {
 	case core.ActionAttack:
 		if target != nil {
+			g.Audio.PlaySound(SoundPlayerAttack)
 			combatAction := core.NewCombatAction(core.CombatActionAttack, g.Player).WithTarget(target)
 			combat.ActionQueue.Enqueue(combatAction)
 			combat.AddMessage(g.Player.Name + " prepares to attack " + target.Name)
@@ -549,6 +609,7 @@ func (g *Game) handleCombatPlayerTurn(action core.Action) {
 		}
 
 	case core.ActionDefend:
+		g.Audio.PlaySound(SoundBlock)
 		combatAction := core.NewCombatAction(core.CombatActionDefend, g.Player)
 		combat.ActionQueue.Enqueue(combatAction)
 		combat.AddMessage(g.Player.Name + " takes a defensive stance")
@@ -599,9 +660,11 @@ func (g *Game) handleCombatFlee() {
 	// Simple random check using turn number as pseudo-random seed
 	randomValue := (g.State.TurnNumber * 17) % 100
 	if randomValue < fleeChance {
+		g.Audio.PlaySound(SoundFlee)
 		combat.Phase = core.CombatPhaseFlee
 		combat.AddMessage("You successfully flee!")
 	} else {
+		g.Audio.PlaySound(SoundMiss)
 		combat.AddMessage("Failed to flee!")
 		// Fleeing takes a turn even on failure
 		combatAction := core.NewCombatAction(core.CombatActionWait, g.Player)
@@ -630,6 +693,7 @@ func (g *Game) processCombatEnemyTurn() {
 
 	// Check if player is in attack range (adjacent)
 	if g.isAdjacent(currentActor, g.Player) {
+		g.Audio.PlaySound(SoundEnemyAttack)
 		action = core.NewCombatAction(core.CombatActionAttack, currentActor).WithTarget(g.Player)
 		combat.AddMessage(currentActor.Name + " attacks!")
 	} else {
@@ -654,6 +718,33 @@ func (g *Game) processCombatExecution() {
 
 		result := core.ExecuteCombatAction(action, combat)
 
+		// Play appropriate sound and trigger visual effects based on result
+		if result.Damage > 0 {
+			if result.WasCritical {
+				g.Audio.PlaySound(SoundCriticalHit)
+				g.Effects.TriggerScreenShake(20, 1.5) // Strong shake for critical hits
+			} else if result.Defender != nil && result.Defender.Type == core.EntityTypeEnemy {
+				g.Audio.PlaySound(SoundEnemyHit)
+				g.Effects.TriggerScreenShake(8, 0.5) // Light shake for hitting enemies
+			} else {
+				g.Audio.PlaySound(SoundPlayerHit)
+				g.Effects.TriggerScreenShake(12, 0.8) // Medium shake for player getting hit
+			}
+
+			// Add damage number
+			if result.Defender != nil && result.Defender.Position != nil {
+				clr := color.RGBA{R: 255, G: 50, B: 50, A: 255} // Red for damage
+				if result.WasCritical {
+					clr = color.RGBA{R: 255, G: 200, B: 0, A: 255} // Gold for critical
+				}
+				g.Effects.AddDamageNumber(result.Damage, result.Defender.Position.X, result.Defender.Position.Y, clr)
+			}
+		} else if result.WasBlocked {
+			g.Audio.PlaySound(SoundBlock)
+		} else if result.WasDodged {
+			g.Audio.PlaySound(SoundMiss)
+		}
+
 		// Add result message to both combat and main message log
 		if result.Message != "" {
 			combat.AddMessage(result.Message)
@@ -665,10 +756,12 @@ func (g *Game) processCombatExecution() {
 			if result.Defender.Type == core.EntityTypeEnemy {
 				// Award XP for killing enemy
 				xp := core.ExperienceForKill(result.Defender)
+				g.Audio.PlaySound(SoundXPGain)
 				leveledUp, newLevel := g.Player.GainExperience(xp)
 				g.State.AddMessage("Gained " + core.Itoa(xp) + " XP!")
 				combat.AddMessage("Gained " + core.Itoa(xp) + " XP!")
 				if leveledUp {
+					g.Audio.PlaySound(SoundLevelUp)
 					g.State.AddMessage("Level up! Now level " + core.Itoa(newLevel) + "!")
 					combat.AddMessage("Level up! Now level " + core.Itoa(newLevel) + "!")
 				}
@@ -704,6 +797,7 @@ func (g *Game) processCombatResolution() {
 
 // handleCombatVictory processes victory in combat.
 func (g *Game) handleCombatVictory() {
+	g.Audio.PlaySound(SoundVictory)
 	g.State.AddMessage("Victory!")
 	g.State.HandleCombatVictory()
 	g.ProcessTurn() // Process a turn for any waiting enemies
@@ -767,13 +861,32 @@ func (g *Game) handleCombat(attacker, defender *core.Entity) {
 	result := core.Attack(attacker, defender)
 	g.State.AddMessage(result.Message)
 
+	// Play appropriate sound and trigger visual effects
+	if result.Damage > 0 {
+		if defender.Type == core.EntityTypeEnemy {
+			g.Audio.PlaySound(SoundEnemyHit)
+			g.Effects.TriggerScreenShake(8, 0.5)
+		} else {
+			g.Audio.PlaySound(SoundPlayerHit)
+			g.Effects.TriggerScreenShake(12, 0.8)
+		}
+
+		// Add damage number
+		if defender.Position != nil {
+			clr := color.RGBA{R: 255, G: 50, B: 50, A: 255}
+			g.Effects.AddDamageNumber(result.Damage, defender.Position.X, defender.Position.Y, clr)
+		}
+	}
+
 	if result.DefenderDied {
 		// Award experience if player killed the enemy
 		if attacker.ID == g.Player.ID {
 			xp := core.ExperienceForKill(defender)
+			g.Audio.PlaySound(SoundXPGain)
 			leveledUp, newLevel := g.Player.GainExperience(xp)
 			g.State.AddMessage("Gained " + core.Itoa(xp) + " experience!")
 			if leveledUp {
+				g.Audio.PlaySound(SoundLevelUp)
 				g.State.AddMessage("Level up! You are now level " + core.Itoa(newLevel) + "!")
 			}
 
@@ -792,6 +905,7 @@ func (g *Game) handleCombat(attacker, defender *core.Entity) {
 
 	// Check if player died
 	if !g.Player.IsAlive() {
+		g.Audio.PlaySound(SoundGameOver)
 		g.State.GameOver()
 	}
 }
@@ -820,6 +934,7 @@ func (g *Game) handlePickup() {
 			}
 
 			if g.Entities.AddToInventory(g.Player.ID, entity.ID) {
+				g.Audio.PlaySound(SoundItemPickup)
 				if stackCount > 1 {
 					g.State.AddMessage("Picked up " + itemName + " (x" + core.Itoa(stackCount) + ")")
 				} else {
@@ -828,6 +943,7 @@ func (g *Game) handlePickup() {
 				g.ProcessTurn()
 				return
 			}
+			g.Audio.PlaySound(SoundInventoryFull)
 			g.State.AddMessage("Inventory is full!")
 			return
 		}
@@ -851,6 +967,7 @@ func (g *Game) handleUseItem() {
 	for _, item := range g.Player.Inventory.Items {
 		if item != nil && item.Consumable != nil {
 			if g.Player.UseItem(item.ID) {
+				g.Audio.PlaySound(SoundPotionUse)
 				g.State.AddMessage("You used " + item.Name)
 				if g.State.CurrentState == core.StatePlaying {
 					g.ProcessTurn()
@@ -877,6 +994,7 @@ func (g *Game) handleDropItem() {
 	for _, item := range g.Player.Inventory.Items {
 		if item != nil {
 			if g.Entities.DropItem(g.Player.ID, item.ID) {
+				g.Audio.PlaySound(SoundItemDrop)
 				g.State.AddMessage("You dropped " + item.Name)
 				if g.State.CurrentState == core.StatePlaying {
 					g.ProcessTurn()
@@ -898,6 +1016,7 @@ func (g *Game) handleEquipItem() {
 		if item != nil && item.Equippable != nil {
 			previousItem, success := g.Player.EquipItem(item.ID)
 			if success {
+				g.Audio.PlaySound(SoundItemEquip)
 				g.State.AddMessage("You equipped " + item.Name)
 				if previousItem != nil {
 					g.State.AddMessage("(Unequipped " + previousItem.Name + ")")
@@ -930,6 +1049,7 @@ func (g *Game) handleUseSelectedItem() {
 	}
 
 	if g.Player.UseItem(item.ID) {
+		g.Audio.PlaySound(SoundPotionUse)
 		g.State.AddMessage("You used " + item.Name)
 		// Adjust selection if item was removed
 		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
@@ -951,6 +1071,7 @@ func (g *Game) handleDropSelectedItem() {
 	}
 
 	if g.Entities.DropItem(g.Player.ID, item.ID) {
+		g.Audio.PlaySound(SoundItemDrop)
 		g.State.AddMessage("You dropped " + item.Name)
 		// Adjust selection if item was removed
 		if g.InventoryUI.SelectedIndex >= g.Player.Inventory.Count() {
@@ -978,6 +1099,7 @@ func (g *Game) handleEquipSelectedItem() {
 
 	previousItem, success := g.Player.EquipItem(item.ID)
 	if success {
+		g.Audio.PlaySound(SoundItemEquip)
 		g.State.AddMessage("You equipped " + item.Name)
 		if previousItem != nil {
 			g.State.AddMessage("(Unequipped " + previousItem.Name + ")")
@@ -1010,8 +1132,10 @@ func (g *Game) handleUnequipSelectedItem() {
 
 	// Try to unequip
 	if g.Player.UnequipItem(slot) {
+		g.Audio.PlaySound(SoundItemUnequip)
 		g.State.AddMessage("Unequipped " + item.Name)
 	} else {
+		g.Audio.PlaySound(SoundInventoryFull)
 		g.State.AddMessage("Inventory is full, cannot unequip.")
 	}
 }
@@ -1260,6 +1384,7 @@ func (g *Game) handleUseStairsDown() {
 
 	previousDepth := level.Depth
 	if g.Dungeon.GoDown() {
+		g.Audio.PlaySound(SoundStairsDown)
 		g.State.AddMessage("You descend deeper into the dungeon...")
 		newLevel := g.Dungeon.GetCurrentLevel()
 		if newLevel != nil && newLevel.StairsUp != nil {
@@ -1292,6 +1417,7 @@ func (g *Game) handleUseStairsUp() {
 	}
 
 	if g.Dungeon.GoUp() {
+		g.Audio.PlaySound(SoundStairsUp)
 		g.State.AddMessage("You ascend to the level above...")
 		newLevel := g.Dungeon.GetCurrentLevel()
 		if newLevel != nil && newLevel.StairsDown != nil {
@@ -1425,7 +1551,20 @@ func (g *Game) enemyAttack(attacker, defender *core.Entity) {
 	result := core.Attack(attacker, defender)
 	g.State.AddMessage(result.Message)
 
+	// Play hit sound and visual effects
+	if result.Damage > 0 {
+		g.Audio.PlaySound(SoundPlayerHit)
+		g.Effects.TriggerScreenShake(12, 0.8)
+
+		// Add damage number
+		if defender.Position != nil {
+			clr := color.RGBA{R: 255, G: 50, B: 50, A: 255}
+			g.Effects.AddDamageNumber(result.Damage, defender.Position.X, defender.Position.Y, clr)
+		}
+	}
+
 	if result.DefenderDied && defender.ID == g.Player.ID {
+		g.Audio.PlaySound(SoundGameOver)
 		g.State.GameOver()
 	}
 }
