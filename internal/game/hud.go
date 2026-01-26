@@ -16,6 +16,13 @@ type HUD struct {
 	xpFill        *ebiten.Image
 	barBorder     *ebiten.Image
 
+	// Cached images to avoid per-frame allocation
+	panelImage    *ebiten.Image
+	borderImage   *ebiten.Image
+	fillImage     *ebiten.Image
+	msgPanelImage *ebiten.Image
+	charImages    map[color.RGBA]*ebiten.Image
+
 	// Layout constants
 	barWidth  int
 	barHeight int
@@ -50,6 +57,22 @@ func (h *HUD) initImages() {
 	// Border color
 	h.barBorder = ebiten.NewImage(h.barWidth, h.barHeight)
 	h.barBorder.Fill(color.RGBA{R: 80, G: 80, B: 80, A: 255})
+
+	// Cached images for per-frame drawing
+	panelWidth := h.barWidth + h.padding*2 + 60
+	panelHeight := 90
+	h.panelImage = ebiten.NewImage(panelWidth, panelHeight)
+
+	h.borderImage = ebiten.NewImage(h.barWidth, 2)
+	h.borderImage.Fill(color.RGBA{R: 60, G: 60, B: 70, A: 255})
+
+	h.fillImage = ebiten.NewImage(h.barWidth-4, h.barHeight-4)
+
+	// Message panel (large enough for typical usage)
+	h.msgPanelImage = ebiten.NewImage(config.ScreenWidth-h.padding*2, 100)
+
+	// Character image cache
+	h.charImages = make(map[color.RGBA]*ebiten.Image)
 }
 
 // Draw renders the HUD to the screen.
@@ -59,16 +82,13 @@ func (h *HUD) Draw(screen *ebiten.Image, player *core.Entity, state *core.StateM
 	}
 
 	// Draw HUD panel background
-	panelWidth := h.barWidth + h.padding*2 + 60
-	panelHeight := 90
 	panelX := h.padding
 	panelY := h.padding
 
-	panel := ebiten.NewImage(panelWidth, panelHeight)
-	panel.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 200})
+	h.panelImage.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 200})
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(panelX), float64(panelY))
-	screen.DrawImage(panel, op)
+	screen.DrawImage(h.panelImage, op)
 
 	// Draw stats
 	stats := player.GetPlayerStats()
@@ -128,15 +148,14 @@ func (h *HUD) drawBar(screen *ebiten.Image, x, y int, fillPercent float64, fillC
 	bgOp.GeoM.Translate(float64(x), float64(y))
 	screen.DrawImage(h.barBackground, bgOp)
 
-	// Draw border
-	borderImg := ebiten.NewImage(h.barWidth, 2)
-	borderImg.Fill(color.RGBA{R: 60, G: 60, B: 70, A: 255})
+	// Draw border (top)
 	borderOp := &ebiten.DrawImageOptions{}
 	borderOp.GeoM.Translate(float64(x), float64(y))
-	screen.DrawImage(borderImg, borderOp)
+	screen.DrawImage(h.borderImage, borderOp)
+	// Draw border (bottom)
 	borderOp2 := &ebiten.DrawImageOptions{}
 	borderOp2.GeoM.Translate(float64(x), float64(y+h.barHeight-2))
-	screen.DrawImage(borderImg, borderOp2)
+	screen.DrawImage(h.borderImage, borderOp2)
 
 	// Draw fill
 	if fillPercent > 0 {
@@ -148,11 +167,12 @@ func (h *HUD) drawBar(screen *ebiten.Image, x, y int, fillPercent float64, fillC
 			fillWidth = h.barWidth - 4
 		}
 
-		fillImg := ebiten.NewImage(fillWidth, h.barHeight-4)
-		fillImg.Fill(fillColor)
+		// Use cached fill image with sub-image for partial fill
+		h.fillImage.Fill(fillColor)
 		fillOp := &ebiten.DrawImageOptions{}
+		fillOp.GeoM.Scale(float64(fillWidth)/float64(h.barWidth-4), 1)
 		fillOp.GeoM.Translate(float64(x+2), float64(y+2))
-		screen.DrawImage(fillImg, fillOp)
+		screen.DrawImage(h.fillImage, fillOp)
 	}
 }
 
@@ -168,15 +188,33 @@ func (h *HUD) getHealthColor(percent float64) color.RGBA {
 
 // drawText draws text at the specified position (simple colored box approach).
 func (h *HUD) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	rgba, ok := clr.(color.RGBA)
+	if !ok {
+		r1, g1, b1, a1 := clr.RGBA()
+		rgba = color.RGBA{R: uint8(r1 >> 8), G: uint8(g1 >> 8), B: uint8(b1 >> 8), A: uint8(a1 >> 8)}
+	}
+
+	charImg := h.getCharImage(rgba)
+
 	for i, ch := range str {
 		if ch != ' ' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*7), float64(y))
 			screen.DrawImage(charImg, op)
 		}
 	}
+}
+
+// getCharImage returns a cached character image for the given color.
+func (h *HUD) getCharImage(clr color.RGBA) *ebiten.Image {
+	if img, ok := h.charImages[clr]; ok {
+		return img
+	}
+
+	img := ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	h.charImages[clr] = img
+	return img
 }
 
 // DrawMessageLog draws the recent messages at the bottom of the screen.
@@ -194,11 +232,12 @@ func (h *HUD) DrawMessageLog(screen *ebiten.Image, state *core.StateManager) {
 	panelHeight := len(messages)*16 + 10
 	panelY := config.ScreenHeight - panelHeight - h.padding
 
-	panel := ebiten.NewImage(config.ScreenWidth-h.padding*2, panelHeight)
-	panel.Fill(color.RGBA{R: 15, G: 15, B: 25, A: 200})
+	// Use cached message panel image, resized if needed
+	h.msgPanelImage.Fill(color.RGBA{R: 15, G: 15, B: 25, A: 200})
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(1, float64(panelHeight)/100.0)
 	op.GeoM.Translate(float64(h.padding), float64(panelY))
-	screen.DrawImage(panel, op)
+	screen.DrawImage(h.msgPanelImage, op)
 
 	// Draw messages (newest at bottom)
 	y := panelY + 5

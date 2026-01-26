@@ -15,16 +15,41 @@ type CombatUI struct {
 	panelHeight int
 	barWidth    int
 	barHeight   int
+
+	// Cached images for performance
+	panelImage   *ebiten.Image
+	menuImage    *ebiten.Image
+	msgImage     *ebiten.Image
+	barBgImage   *ebiten.Image
+	barFillImage *ebiten.Image
+	borderHImage *ebiten.Image
+	borderVImage *ebiten.Image
+	charImages   map[color.RGBA]*ebiten.Image
 }
 
 // NewCombatUI creates a new combat UI.
 func NewCombatUI() *CombatUI {
-	return &CombatUI{
+	c := &CombatUI{
 		panelWidth:  300,
 		panelHeight: 200,
 		barWidth:    120,
 		barHeight:   12,
+		charImages:  make(map[color.RGBA]*ebiten.Image),
 	}
+	c.initImages()
+	return c
+}
+
+// initImages creates cached images for the combat UI.
+func (c *CombatUI) initImages() {
+	c.panelImage = ebiten.NewImage(c.panelWidth, 400)   // Large enough for combat panel
+	c.menuImage = ebiten.NewImage(400, 60)              // Action menu
+	c.msgImage = ebiten.NewImage(350, 100)              // Message panel
+	c.barBgImage = ebiten.NewImage(c.barWidth, c.barHeight)
+	c.barBgImage.Fill(color.RGBA{R: 30, G: 30, B: 30, A: 255})
+	c.barFillImage = ebiten.NewImage(c.barWidth-2, c.barHeight-2)
+	c.borderHImage = ebiten.NewImage(1, 1)
+	c.borderVImage = ebiten.NewImage(1, 1)
 }
 
 // Draw renders the combat UI.
@@ -52,14 +77,14 @@ func (c *CombatUI) drawCombatPanel(screen *ebiten.Image, x, y int, player *core.
 	enemies := combat.GetLivingEnemies()
 	panelHeight := 80 + len(enemies)*50 + 60 // Header + enemies + player section
 
-	// Draw panel background
-	panel := ebiten.NewImage(c.panelWidth, panelHeight)
-	panel.Fill(color.RGBA{R: 25, G: 25, B: 40, A: 230})
-	c.drawBorder(panel, color.RGBA{R: 150, G: 60, B: 60, A: 255}, 2)
+	// Draw panel background using cached image
+	c.panelImage.Fill(color.RGBA{R: 25, G: 25, B: 40, A: 230})
+	c.drawBorder(c.panelImage, color.RGBA{R: 150, G: 60, B: 60, A: 255}, 2)
 
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(1, float64(panelHeight)/400.0)
 	op.GeoM.Translate(float64(x), float64(y))
-	screen.DrawImage(panel, op)
+	screen.DrawImage(c.panelImage, op)
 
 	// Draw combat header
 	c.drawText(screen, "COMBAT", x+10, y+10, color.RGBA{R: 255, G: 100, B: 100, A: 255})
@@ -123,14 +148,13 @@ func (c *CombatUI) drawActionMenu(screen *ebiten.Image, combat *core.CombatState
 	menuX := (config.ScreenWidth - menuWidth) / 2
 	menuY := config.ScreenHeight - menuHeight - 20
 
-	// Draw menu background
-	menu := ebiten.NewImage(menuWidth, menuHeight)
-	menu.Fill(color.RGBA{R: 30, G: 30, B: 50, A: 240})
-	c.drawBorder(menu, color.RGBA{R: 100, G: 100, B: 150, A: 255}, 2)
+	// Draw menu background using cached image
+	c.menuImage.Fill(color.RGBA{R: 30, G: 30, B: 50, A: 240})
+	c.drawBorder(c.menuImage, color.RGBA{R: 100, G: 100, B: 150, A: 255}, 2)
 
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(menuX), float64(menuY))
-	screen.DrawImage(menu, op)
+	screen.DrawImage(c.menuImage, op)
 
 	// Draw action options
 	y := menuY + 10
@@ -171,13 +195,13 @@ func (c *CombatUI) drawCombatMessages(screen *ebiten.Image, combat *core.CombatS
 	msgX := 10
 	msgY := config.ScreenHeight - msgHeight - 100
 
-	// Draw background
-	panel := ebiten.NewImage(msgWidth, msgHeight)
-	panel.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 200})
+	// Draw background using cached image
+	c.msgImage.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 200})
 
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(1, float64(msgHeight)/100.0)
 	op.GeoM.Translate(float64(msgX), float64(msgY))
-	screen.DrawImage(panel, op)
+	screen.DrawImage(c.msgImage, op)
 
 	// Draw messages
 	y := msgY + 10
@@ -190,12 +214,10 @@ func (c *CombatUI) drawCombatMessages(screen *ebiten.Image, combat *core.CombatS
 
 // drawHealthBar draws a health bar at the given position.
 func (c *CombatUI) drawHealthBar(screen *ebiten.Image, x, y int, fillPercent float64) {
-	// Background
-	bg := ebiten.NewImage(c.barWidth, c.barHeight)
-	bg.Fill(color.RGBA{R: 30, G: 30, B: 30, A: 255})
+	// Background - use cached image
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(x), float64(y))
-	screen.DrawImage(bg, op)
+	screen.DrawImage(c.barBgImage, op)
 
 	// Fill
 	if fillPercent > 0 {
@@ -205,12 +227,12 @@ func (c *CombatUI) drawHealthBar(screen *ebiten.Image, x, y int, fillPercent flo
 		}
 
 		fillColor := c.getHealthColor(fillPercent)
-		fill := ebiten.NewImage(fillWidth, c.barHeight-2)
-		fill.Fill(fillColor)
+		c.barFillImage.Fill(fillColor)
 
 		fillOp := &ebiten.DrawImageOptions{}
+		fillOp.GeoM.Scale(float64(fillWidth)/float64(c.barWidth-2), 1)
 		fillOp.GeoM.Translate(float64(x+1), float64(y+1))
-		screen.DrawImage(fill, fillOp)
+		screen.DrawImage(c.barFillImage, fillOp)
 	}
 }
 
@@ -226,10 +248,16 @@ func (c *CombatUI) getHealthColor(percent float64) color.RGBA {
 
 // drawText draws text at the specified position.
 func (c *CombatUI) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	rgba, ok := clr.(color.RGBA)
+	if !ok {
+		r1, g1, b1, a1 := clr.RGBA()
+		rgba = color.RGBA{R: uint8(r1 >> 8), G: uint8(g1 >> 8), B: uint8(b1 >> 8), A: uint8(a1 >> 8)}
+	}
+
+	charImg := c.getCharImage(rgba)
+
 	for i, ch := range str {
 		if ch != ' ' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*7), float64(y))
 			screen.DrawImage(charImg, op)
@@ -237,27 +265,44 @@ func (c *CombatUI) drawText(screen *ebiten.Image, str string, x, y int, clr colo
 	}
 }
 
+// getCharImage returns a cached character image for the given color.
+func (c *CombatUI) getCharImage(clr color.RGBA) *ebiten.Image {
+	if img, ok := c.charImages[clr]; ok {
+		return img
+	}
+
+	img := ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	c.charImages[clr] = img
+	return img
+}
+
 // drawBorder draws a border around an image.
 func (c *CombatUI) drawBorder(img *ebiten.Image, clr color.RGBA, thickness int) {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 
+	c.borderHImage.Fill(clr)
+	c.borderVImage.Fill(clr)
+
 	// Top border
-	top := ebiten.NewImage(w, thickness)
-	top.Fill(clr)
-	img.DrawImage(top, nil)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(w), float64(thickness))
+	img.DrawImage(c.borderHImage, op)
 
 	// Bottom border
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(0, float64(h-thickness))
-	img.DrawImage(top, op)
+	op2 := &ebiten.DrawImageOptions{}
+	op2.GeoM.Scale(float64(w), float64(thickness))
+	op2.GeoM.Translate(0, float64(h-thickness))
+	img.DrawImage(c.borderHImage, op2)
 
 	// Left border
-	left := ebiten.NewImage(thickness, h)
-	left.Fill(clr)
-	img.DrawImage(left, nil)
+	op3 := &ebiten.DrawImageOptions{}
+	op3.GeoM.Scale(float64(thickness), float64(h))
+	img.DrawImage(c.borderVImage, op3)
 
 	// Right border
-	op2 := &ebiten.DrawImageOptions{}
-	op2.GeoM.Translate(float64(w-thickness), 0)
-	img.DrawImage(left, op2)
+	op4 := &ebiten.DrawImageOptions{}
+	op4.GeoM.Scale(float64(thickness), float64(h))
+	op4.GeoM.Translate(float64(w-thickness), 0)
+	img.DrawImage(c.borderVImage, op4)
 }

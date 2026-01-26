@@ -44,6 +44,10 @@ type EffectsManager struct {
 
 	// Damage numbers to display
 	damageNumbers []DamageNumber
+
+	// Cached images for performance (avoid per-frame allocation)
+	overlayImage  *ebiten.Image
+	charImages    map[color.RGBA]*ebiten.Image
 }
 
 // DamageNumber represents a floating damage number.
@@ -60,6 +64,8 @@ func NewEffectsManager() *EffectsManager {
 	return &EffectsManager{
 		effects:       make([]*Effect, 0),
 		damageNumbers: make([]DamageNumber, 0),
+		overlayImage:  ebiten.NewImage(config.ScreenWidth, config.ScreenHeight),
+		charImages:    make(map[color.RGBA]*ebiten.Image),
 	}
 }
 
@@ -215,19 +221,17 @@ func (em *EffectsManager) Draw(screen *ebiten.Image) {
 	// Draw flash effects
 	for _, effect := range em.effects {
 		if effect.Type == EffectFlash && effect.Intensity > 0 {
-			overlay := ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
 			alpha := uint8(float64(effect.Color.A) * effect.Intensity)
-			overlay.Fill(color.RGBA{R: effect.Color.R, G: effect.Color.G, B: effect.Color.B, A: alpha})
-			screen.DrawImage(overlay, nil)
+			em.overlayImage.Fill(color.RGBA{R: effect.Color.R, G: effect.Color.G, B: effect.Color.B, A: alpha})
+			screen.DrawImage(em.overlayImage, nil)
 		}
 	}
 
 	// Draw fade overlay
 	if em.fadeAlpha > 0 {
-		overlay := ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
 		alpha := uint8(255 * em.fadeAlpha)
-		overlay.Fill(color.RGBA{R: 0, G: 0, B: 0, A: alpha})
-		screen.DrawImage(overlay, nil)
+		em.overlayImage.Fill(color.RGBA{R: 0, G: 0, B: 0, A: alpha})
+		screen.DrawImage(em.overlayImage, nil)
 	}
 
 	// Draw damage numbers
@@ -255,19 +259,33 @@ func (em *EffectsManager) drawDamageNumber(screen *ebiten.Image, dmg DamageNumbe
 		A: uint8(float64(dmg.Color.A) * alpha),
 	}
 
+	// Get cached character image for this color
+	charImg := em.getCharImage(clr)
+
 	// Draw text (simple block characters)
 	x := int(dmg.X) - (len(text) * 4) // Center the text
 	y := int(dmg.Y)
 
 	for i, ch := range text {
 		if ch >= '0' && ch <= '9' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*8), float64(y))
 			screen.DrawImage(charImg, op)
 		}
 	}
+}
+
+// getCharImage returns a cached character image for the given color.
+func (em *EffectsManager) getCharImage(clr color.RGBA) *ebiten.Image {
+	if img, ok := em.charImages[clr]; ok {
+		return img
+	}
+
+	// Create new image for this color
+	img := ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	em.charImages[clr] = img
+	return img
 }
 
 // intToStr converts an int to a string without using strconv.

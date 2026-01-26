@@ -23,6 +23,16 @@ type MenuUI struct {
 	buttonNormal   *ebiten.Image
 	buttonSelected *ebiten.Image
 
+	// Cached images for per-frame drawing
+	overlayImage   *ebiten.Image
+	boxImage       *ebiten.Image
+	titleBoxImage  *ebiten.Image
+	panelImage     *ebiten.Image
+	indicatorImage *ebiten.Image
+	borderHImage   *ebiten.Image
+	borderVImage   *ebiten.Image
+	charImages     map[color.RGBA]*ebiten.Image
+
 	// Layout
 	buttonWidth  int
 	buttonHeight int
@@ -50,6 +60,25 @@ func (m *MenuUI) initImages() {
 	// Selected button
 	m.buttonSelected = ebiten.NewImage(m.buttonWidth, m.buttonHeight)
 	m.buttonSelected.Fill(color.RGBA{R: 80, G: 80, B: 120, A: 255})
+
+	// Cached overlay for pause screen
+	m.overlayImage = ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
+
+	// Cached box images (reusable with fill)
+	m.boxImage = ebiten.NewImage(400, 250)     // Large enough for most boxes
+	m.titleBoxImage = ebiten.NewImage(400, 80) // Title box
+	m.panelImage = ebiten.NewImage(200, 150)   // Controls help panel
+
+	// Selection indicator
+	m.indicatorImage = ebiten.NewImage(8, 8)
+	m.indicatorImage.Fill(color.RGBA{R: 255, G: 220, B: 100, A: 255})
+
+	// Character image cache
+	m.charImages = make(map[color.RGBA]*ebiten.Image)
+
+	// Border images (1-pixel base, will be scaled)
+	m.borderHImage = ebiten.NewImage(1, 1)
+	m.borderVImage = ebiten.NewImage(1, 1)
 }
 
 // DrawTitleScreen renders the title screen.
@@ -60,14 +89,13 @@ func (m *MenuUI) DrawTitleScreen(screen *ebiten.Image) {
 	centerX := config.ScreenWidth / 2
 	centerY := config.ScreenHeight / 2
 
-	// Draw title box
+	// Draw title box using cached image
 	titleWidth := 400
 	titleHeight := 80
-	titleBox := ebiten.NewImage(titleWidth, titleHeight)
-	titleBox.Fill(color.RGBA{R: 30, G: 30, B: 50, A: 255})
+	m.titleBoxImage.Fill(color.RGBA{R: 30, G: 30, B: 50, A: 255})
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(centerX-titleWidth/2), float64(centerY-150))
-	screen.DrawImage(titleBox, op)
+	screen.DrawImage(m.titleBoxImage, op)
 
 	// Draw title text
 	title := "DUNGEON CRAWLER"
@@ -101,24 +129,23 @@ func (m *MenuUI) DrawTitleScreen(screen *ebiten.Image) {
 
 // DrawPauseScreen renders the pause screen overlay.
 func (m *MenuUI) DrawPauseScreen(screen *ebiten.Image) {
-	// Draw semi-transparent overlay
-	overlay := ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
-	overlay.Fill(color.RGBA{R: 0, G: 0, B: 0, A: 180})
-	screen.DrawImage(overlay, nil)
+	// Draw semi-transparent overlay using cached image
+	m.overlayImage.Fill(color.RGBA{R: 0, G: 0, B: 0, A: 180})
+	screen.DrawImage(m.overlayImage, nil)
 
 	centerX := config.ScreenWidth / 2
 	centerY := config.ScreenHeight / 2
 
-	// Draw pause box
+	// Draw pause box using cached image
 	boxWidth := 280
 	boxHeight := 220
-	box := ebiten.NewImage(boxWidth, boxHeight)
-	box.Fill(color.RGBA{R: 40, G: 40, B: 60, A: 255})
-	m.drawBorder(box, color.RGBA{R: 100, G: 100, B: 140, A: 255}, 2)
+	m.boxImage.Fill(color.RGBA{R: 40, G: 40, B: 60, A: 255})
+	m.drawBorder(m.boxImage, color.RGBA{R: 100, G: 100, B: 140, A: 255}, 2)
 
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(boxWidth)/400.0, float64(boxHeight)/250.0)
 	op.GeoM.Translate(float64(centerX-boxWidth/2), float64(centerY-boxHeight/2))
-	screen.DrawImage(box, op)
+	screen.DrawImage(m.boxImage, op)
 
 	// Draw pause title
 	m.drawTextCentered(screen, "PAUSED", centerX, centerY-80, color.RGBA{R: 255, G: 220, B: 100, A: 255})
@@ -141,12 +168,10 @@ func (m *MenuUI) DrawPauseScreen(screen *ebiten.Image) {
 		var textColor color.RGBA
 		if opt.option == m.PauseSelectedOption {
 			textColor = color.RGBA{R: 255, G: 255, B: 255, A: 255}
-			// Draw selection indicator
-			indicator := ebiten.NewImage(8, 8)
-			indicator.Fill(color.RGBA{R: 255, G: 220, B: 100, A: 255})
+			// Draw selection indicator using cached image
 			indOp := &ebiten.DrawImageOptions{}
 			indOp.GeoM.Translate(float64(centerX-70), float64(y+2))
-			screen.DrawImage(indicator, indOp)
+			screen.DrawImage(m.indicatorImage, indOp)
 		} else {
 			textColor = color.RGBA{R: 180, G: 180, B: 200, A: 255}
 		}
@@ -199,16 +224,16 @@ func (m *MenuUI) DrawGameOverScreen(screen *ebiten.Image, player *core.Entity, t
 	centerX := config.ScreenWidth / 2
 	centerY := config.ScreenHeight / 2
 
-	// Draw game over box
+	// Draw game over box using cached image
 	boxWidth := 350
 	boxHeight := 250
-	box := ebiten.NewImage(boxWidth, boxHeight)
-	box.Fill(color.RGBA{R: 50, G: 25, B: 25, A: 255})
-	m.drawBorder(box, color.RGBA{R: 150, G: 50, B: 50, A: 255}, 3)
+	m.boxImage.Fill(color.RGBA{R: 50, G: 25, B: 25, A: 255})
+	m.drawBorder(m.boxImage, color.RGBA{R: 150, G: 50, B: 50, A: 255}, 3)
 
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(boxWidth)/400.0, float64(boxHeight)/250.0)
 	op.GeoM.Translate(float64(centerX-boxWidth/2), float64(centerY-boxHeight/2))
-	screen.DrawImage(box, op)
+	screen.DrawImage(m.boxImage, op)
 
 	y := centerY - 90
 
@@ -244,15 +269,15 @@ func (m *MenuUI) DrawControlsHelp(screen *ebiten.Image) {
 	helpX := config.ScreenWidth - 180
 	helpY := 10
 
-	// Draw help panel
+	// Draw help panel using cached image
 	panelWidth := 170
 	panelHeight := 100
-	panel := ebiten.NewImage(panelWidth, panelHeight)
-	panel.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 180})
+	m.panelImage.Fill(color.RGBA{R: 20, G: 20, B: 30, A: 180})
 
 	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(panelWidth)/200.0, float64(panelHeight)/150.0)
 	op.GeoM.Translate(float64(helpX), float64(helpY))
-	screen.DrawImage(panel, op)
+	screen.DrawImage(m.panelImage, op)
 
 	// Draw help text
 	y := helpY + 8
@@ -281,10 +306,16 @@ func (m *MenuUI) drawTextCentered(screen *ebiten.Image, str string, centerX, y i
 
 // drawText draws text at the specified position.
 func (m *MenuUI) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	rgba, ok := clr.(color.RGBA)
+	if !ok {
+		r1, g1, b1, a1 := clr.RGBA()
+		rgba = color.RGBA{R: uint8(r1 >> 8), G: uint8(g1 >> 8), B: uint8(b1 >> 8), A: uint8(a1 >> 8)}
+	}
+
+	charImg := m.getCharImage(rgba)
+
 	for i, ch := range str {
 		if ch != ' ' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*7), float64(y))
 			screen.DrawImage(charImg, op)
@@ -292,28 +323,45 @@ func (m *MenuUI) drawText(screen *ebiten.Image, str string, x, y int, clr color.
 	}
 }
 
+// getCharImage returns a cached character image for the given color.
+func (m *MenuUI) getCharImage(clr color.RGBA) *ebiten.Image {
+	if img, ok := m.charImages[clr]; ok {
+		return img
+	}
+
+	img := ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	m.charImages[clr] = img
+	return img
+}
+
 // drawBorder draws a border around an image.
 func (m *MenuUI) drawBorder(img *ebiten.Image, clr color.RGBA, thickness int) {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 
+	// Fill cached border images with color
+	m.borderHImage.Fill(clr)
+	m.borderVImage.Fill(clr)
+
 	// Top border
-	top := ebiten.NewImage(w, thickness)
-	top.Fill(clr)
 	op := &ebiten.DrawImageOptions{}
-	img.DrawImage(top, op)
+	op.GeoM.Scale(float64(w), float64(thickness))
+	img.DrawImage(m.borderHImage, op)
 
 	// Bottom border
 	op2 := &ebiten.DrawImageOptions{}
+	op2.GeoM.Scale(float64(w), float64(thickness))
 	op2.GeoM.Translate(0, float64(h-thickness))
-	img.DrawImage(top, op2)
+	img.DrawImage(m.borderHImage, op2)
 
 	// Left border
-	left := ebiten.NewImage(thickness, h)
-	left.Fill(clr)
-	img.DrawImage(left, nil)
+	op3 := &ebiten.DrawImageOptions{}
+	op3.GeoM.Scale(float64(thickness), float64(h))
+	img.DrawImage(m.borderVImage, op3)
 
 	// Right border
-	op3 := &ebiten.DrawImageOptions{}
-	op3.GeoM.Translate(float64(w-thickness), 0)
-	img.DrawImage(left, op3)
+	op4 := &ebiten.DrawImageOptions{}
+	op4.GeoM.Scale(float64(thickness), float64(h))
+	op4.GeoM.Translate(float64(w-thickness), 0)
+	img.DrawImage(m.borderVImage, op4)
 }

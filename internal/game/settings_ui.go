@@ -47,6 +47,14 @@ type SettingsUI struct {
 	sliderBg       *ebiten.Image
 	sliderFill     *ebiten.Image
 
+	// Cached images for per-frame drawing
+	overlayImage   *ebiten.Image
+	boxImage       *ebiten.Image
+	indicatorImage *ebiten.Image
+	borderHImage   *ebiten.Image
+	borderVImage   *ebiten.Image
+	charImages     map[color.RGBA]*ebiten.Image
+
 	// Layout
 	buttonWidth  int
 	buttonHeight int
@@ -85,27 +93,34 @@ func (s *SettingsUI) initImages() {
 	// Slider fill
 	s.sliderFill = ebiten.NewImage(s.sliderWidth, s.sliderHeight-4)
 	s.sliderFill.Fill(color.RGBA{R: 100, G: 150, B: 200, A: 255})
+
+	// Cached images for per-frame drawing
+	s.overlayImage = ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
+	s.boxImage = ebiten.NewImage(400, 320)
+	s.indicatorImage = ebiten.NewImage(8, 8)
+	s.indicatorImage.Fill(color.RGBA{R: 255, G: 220, B: 100, A: 255})
+	s.borderHImage = ebiten.NewImage(1, 1)
+	s.borderVImage = ebiten.NewImage(1, 1)
+	s.charImages = make(map[color.RGBA]*ebiten.Image)
 }
 
 // Draw renders the settings screen.
 func (s *SettingsUI) Draw(screen *ebiten.Image) {
-	// Draw semi-transparent overlay if coming from pause
-	overlay := ebiten.NewImage(config.ScreenWidth, config.ScreenHeight)
-	overlay.Fill(color.RGBA{R: 20, G: 20, B: 35, A: 240})
-	screen.DrawImage(overlay, nil)
+	// Draw semi-transparent overlay using cached image
+	s.overlayImage.Fill(color.RGBA{R: 20, G: 20, B: 35, A: 240})
+	screen.DrawImage(s.overlayImage, nil)
 
 	centerX := config.ScreenWidth / 2
 	centerY := config.ScreenHeight / 2
 
-	// Draw settings box
+	// Draw settings box using cached image
 	boxWidth := 400
 	boxHeight := 320
-	box := ebiten.NewImage(boxWidth, boxHeight)
-	box.Fill(color.RGBA{R: 40, G: 40, B: 60, A: 255})
-	s.drawBorder(box, color.RGBA{R: 100, G: 100, B: 140, A: 255}, 3)
+	s.boxImage.Fill(color.RGBA{R: 40, G: 40, B: 60, A: 255})
+	s.drawBorder(s.boxImage, color.RGBA{R: 100, G: 100, B: 140, A: 255}, 3)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(centerX-boxWidth/2), float64(centerY-boxHeight/2))
-	screen.DrawImage(box, op)
+	screen.DrawImage(s.boxImage, op)
 
 	// Draw title
 	s.drawTextCentered(screen, "SETTINGS", centerX, centerY-130, color.RGBA{R: 255, G: 220, B: 100, A: 255})
@@ -136,13 +151,11 @@ func (s *SettingsUI) Draw(screen *ebiten.Image) {
 			valueColor = color.RGBA{R: 140, G: 140, B: 160, A: 255}
 		}
 
-		// Draw selection indicator
+		// Draw selection indicator using cached image
 		if opt.option == s.SelectedOption {
-			indicator := ebiten.NewImage(8, 8)
-			indicator.Fill(color.RGBA{R: 255, G: 220, B: 100, A: 255})
 			indOp := &ebiten.DrawImageOptions{}
 			indOp.GeoM.Translate(float64(centerX-170), float64(y+2))
-			screen.DrawImage(indicator, indOp)
+			screen.DrawImage(s.indicatorImage, indOp)
 		}
 
 		// Draw label
@@ -195,18 +208,18 @@ func (s *SettingsUI) drawSlider(screen *ebiten.Image, x, y, value int, selected 
 	bgOp.GeoM.Translate(float64(x), float64(y))
 	screen.DrawImage(s.sliderBg, bgOp)
 
-	// Draw fill based on value
+	// Draw fill based on value using cached image
 	if value > 0 {
 		fillWidth := (s.sliderWidth * value) / 100
-		fill := ebiten.NewImage(fillWidth, s.sliderHeight-4)
 		if selected {
-			fill.Fill(color.RGBA{R: 120, G: 180, B: 255, A: 255})
+			s.sliderFill.Fill(color.RGBA{R: 120, G: 180, B: 255, A: 255})
 		} else {
-			fill.Fill(color.RGBA{R: 80, G: 120, B: 180, A: 255})
+			s.sliderFill.Fill(color.RGBA{R: 80, G: 120, B: 180, A: 255})
 		}
 		fillOp := &ebiten.DrawImageOptions{}
+		fillOp.GeoM.Scale(float64(fillWidth)/float64(s.sliderWidth), 1)
 		fillOp.GeoM.Translate(float64(x+2), float64(y+2))
-		screen.DrawImage(fill, fillOp)
+		screen.DrawImage(s.sliderFill, fillOp)
 	}
 
 	// Draw value text
@@ -290,10 +303,16 @@ func (s *SettingsUI) drawTextCentered(screen *ebiten.Image, str string, centerX,
 
 // drawText draws text at the specified position.
 func (s *SettingsUI) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	rgba, ok := clr.(color.RGBA)
+	if !ok {
+		r1, g1, b1, a1 := clr.RGBA()
+		rgba = color.RGBA{R: uint8(r1 >> 8), G: uint8(g1 >> 8), B: uint8(b1 >> 8), A: uint8(a1 >> 8)}
+	}
+
+	charImg := s.getCharImage(rgba)
+
 	for i, ch := range str {
 		if ch != ' ' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*7), float64(y))
 			screen.DrawImage(charImg, op)
@@ -301,29 +320,46 @@ func (s *SettingsUI) drawText(screen *ebiten.Image, str string, x, y int, clr co
 	}
 }
 
+// getCharImage returns a cached character image for the given color.
+func (s *SettingsUI) getCharImage(clr color.RGBA) *ebiten.Image {
+	if img, ok := s.charImages[clr]; ok {
+		return img
+	}
+
+	img := ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	s.charImages[clr] = img
+	return img
+}
+
 // drawBorder draws a border around an image.
 func (s *SettingsUI) drawBorder(img *ebiten.Image, clr color.RGBA, thickness int) {
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 
+	s.borderHImage.Fill(clr)
+	s.borderVImage.Fill(clr)
+
 	// Top border
-	top := ebiten.NewImage(w, thickness)
-	top.Fill(clr)
-	img.DrawImage(top, nil)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(w), float64(thickness))
+	img.DrawImage(s.borderHImage, op)
 
 	// Bottom border
 	opBottom := &ebiten.DrawImageOptions{}
+	opBottom.GeoM.Scale(float64(w), float64(thickness))
 	opBottom.GeoM.Translate(0, float64(h-thickness))
-	img.DrawImage(top, opBottom)
+	img.DrawImage(s.borderHImage, opBottom)
 
 	// Left border
-	left := ebiten.NewImage(thickness, h)
-	left.Fill(clr)
-	img.DrawImage(left, nil)
+	opLeft := &ebiten.DrawImageOptions{}
+	opLeft.GeoM.Scale(float64(thickness), float64(h))
+	img.DrawImage(s.borderVImage, opLeft)
 
 	// Right border
 	opRight := &ebiten.DrawImageOptions{}
+	opRight.GeoM.Scale(float64(thickness), float64(h))
 	opRight.GeoM.Translate(float64(w-thickness), 0)
-	img.DrawImage(left, opRight)
+	img.DrawImage(s.borderVImage, opRight)
 }
 
 // itoa converts an int to string without importing strconv.

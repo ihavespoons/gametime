@@ -37,6 +37,16 @@ type Renderer struct {
 
 	// Unexplored tile (completely dark)
 	unexploredTile *ebiten.Image
+
+	// Cached images for text rendering (avoid per-frame allocation)
+	charImages   map[color.RGBA]*ebiten.Image
+	charImagesMu sync.RWMutex
+
+	// Cached entity image for renderable fallback
+	entityImage *ebiten.Image
+
+	// Cached FPS background box
+	fpsBox *ebiten.Image
 }
 
 // NewRenderer creates a new renderer with default settings.
@@ -44,9 +54,21 @@ func NewRenderer() *Renderer {
 	r := &Renderer{
 		tileSize:     config.TileSize,
 		spriteSheets: make(map[string]*ebiten.Image),
+		charImages:   make(map[color.RGBA]*ebiten.Image),
 	}
 	r.initTileImages()
+	r.initCachedImages()
 	return r
+}
+
+// initCachedImages creates cached images for frequently used rendering.
+func (r *Renderer) initCachedImages() {
+	// Entity image for renderable fallback
+	r.entityImage = ebiten.NewImage(r.tileSize-2, r.tileSize-2)
+
+	// FPS box (will be resized if needed)
+	r.fpsBox = ebiten.NewImage(80, 18)
+	r.fpsBox.Fill(color.RGBA{R: 0, G: 0, B: 0, A: 150})
 }
 
 // initTileImages creates simple colored tile images for dungeon rendering.
@@ -209,11 +231,8 @@ func (r *Renderer) DrawFPS(screen *ebiten.Image) {
 	fps := int(ebiten.ActualFPS())
 	fpsText := "FPS: " + r.intToString(fps)
 
-	// Draw background box
-	boxWidth := len(fpsText)*7 + 10
-	box := ebiten.NewImage(boxWidth, 18)
-	box.Fill(color.RGBA{R: 0, G: 0, B: 0, A: 150})
-	screen.DrawImage(box, nil)
+	// Draw background box (use cached image)
+	screen.DrawImage(r.fpsBox, nil)
 
 	// Draw FPS text
 	r.drawText(screen, fpsText, 5, 4, color.RGBA{R: 200, G: 200, B: 200, A: 255})
@@ -221,15 +240,47 @@ func (r *Renderer) DrawFPS(screen *ebiten.Image) {
 
 // drawText draws text at the specified position.
 func (r *Renderer) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	rgba, ok := clr.(color.RGBA)
+	if !ok {
+		// Convert to RGBA
+		r1, g1, b1, a1 := clr.RGBA()
+		rgba = color.RGBA{R: uint8(r1 >> 8), G: uint8(g1 >> 8), B: uint8(b1 >> 8), A: uint8(a1 >> 8)}
+	}
+
+	charImg := r.getCharImage(rgba)
+
 	for i, ch := range str {
 		if ch != ' ' {
-			charImg := ebiten.NewImage(6, 10)
-			charImg.Fill(clr)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(x+i*7), float64(y))
 			screen.DrawImage(charImg, op)
 		}
 	}
+}
+
+// getCharImage returns a cached character image for the given color.
+func (r *Renderer) getCharImage(clr color.RGBA) *ebiten.Image {
+	r.charImagesMu.RLock()
+	img, ok := r.charImages[clr]
+	r.charImagesMu.RUnlock()
+
+	if ok {
+		return img
+	}
+
+	// Create new image for this color
+	r.charImagesMu.Lock()
+	defer r.charImagesMu.Unlock()
+
+	// Double-check after acquiring write lock
+	if img, ok := r.charImages[clr]; ok {
+		return img
+	}
+
+	img = ebiten.NewImage(6, 10)
+	img.Fill(clr)
+	r.charImages[clr] = img
+	return img
 }
 
 // intToString converts an int to string.
@@ -427,18 +478,17 @@ func (r *Renderer) drawRenderable(screen *ebiten.Image, entity *core.Entity) {
 func (r *Renderer) drawRenderableWithOffset(screen *ebiten.Image, entity *core.Entity, shakeOffsetX, shakeOffsetY float64) {
 	rend := entity.Renderable
 
-	// Create a colored square for the entity
+	// Position in pixels
 	x := entity.Position.X * r.tileSize
 	y := entity.Position.Y * r.tileSize
 
-	// Draw a colored rectangle representing the entity
+	// Use cached entity image with color modulation
 	entityColor := color.RGBA{R: rend.R, G: rend.G, B: rend.B, A: rend.A}
-	entityImg := ebiten.NewImage(r.tileSize-2, r.tileSize-2)
-	entityImg.Fill(entityColor)
+	r.entityImage.Fill(entityColor)
 
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(x+1)+shakeOffsetX, float64(y+1)+shakeOffsetY)
-	screen.DrawImage(entityImg, op)
+	screen.DrawImage(r.entityImage, op)
 }
 
 // getSpriteSheet returns a cached sprite sheet or nil if not loaded.

@@ -184,10 +184,19 @@ func posKey(x, y int) int64 {
 
 // reconstructPath builds the path from the goal node back to start.
 func reconstructPath(node *PathNode) []Position {
-	var path []Position
+	// First count path length
+	length := 0
 	current := node
 	for current.Parent != nil {
-		path = append([]Position{{X: current.X, Y: current.Y}}, path...)
+		length++
+		current = current.Parent
+	}
+
+	// Pre-allocate slice and fill from end to start
+	path := make([]Position, length)
+	current = node
+	for i := length - 1; i >= 0; i-- {
+		path[i] = Position{X: current.X, Y: current.Y}
 		current = current.Parent
 	}
 	return path
