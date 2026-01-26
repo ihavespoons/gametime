@@ -156,12 +156,20 @@ func TestGame_StateTransitions_Title(t *testing.T) {
 	// Initial state is Title
 	assert.Equal(t, core.StateTitle, g.State.CurrentState)
 
-	// Simulate confirm action to start game
+	// Simulate confirm action to go to main menu
 	g.Input.SetTestAction(core.ActionConfirm)
 	g.Update()
+	g.Input.Update()
+
+	assert.Equal(t, core.StateMainMenu, g.State.CurrentState)
+	assert.Equal(t, core.StateTitle, g.State.PreviousState)
+
+	// Now select New Game from main menu (first option, already selected)
+	g.Input.SetTestAction(core.ActionConfirm)
+	g.Update()
+	g.Input.Update()
 
 	assert.Equal(t, core.StatePlaying, g.State.CurrentState)
-	assert.Equal(t, core.StateTitle, g.State.PreviousState)
 	assert.NotNil(t, g.Player)
 }
 
@@ -244,11 +252,11 @@ func TestGame_StateTransitions_GameOver(t *testing.T) {
 	assert.Equal(t, core.StateGameOver, g.State.CurrentState)
 	assert.Equal(t, core.StatePlaying, g.State.PreviousState)
 
-	// Confirm should reset game
+	// Confirm should reset game and go to main menu
 	g.Input.SetTestAction(core.ActionConfirm)
 	g.Update()
 
-	assert.Equal(t, core.StateTitle, g.State.CurrentState)
+	assert.Equal(t, core.StateMainMenu, g.State.CurrentState)
 	assert.Nil(t, g.Player)
 }
 

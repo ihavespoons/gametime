@@ -74,9 +74,16 @@ func New() *Game {
 	// Load default sounds
 	g.Audio.LoadDefaultSounds()
 
+	// Load default music and ambient sounds
+	g.Audio.LoadDefaultMusic()
+	g.Audio.LoadDefaultAmbient()
+
 	// Sync audio settings
 	g.Audio.SetSoundVolume(g.SettingsUI.Settings.SoundVolume)
 	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
+
+	// Start title music
+	g.Audio.PlayMusic(MusicTitle)
 
 	return g
 }
@@ -109,9 +116,16 @@ func NewWithAssetPath(assetPath string) *Game {
 	// Load default sounds
 	g.Audio.LoadDefaultSounds()
 
+	// Load default music and ambient sounds
+	g.Audio.LoadDefaultMusic()
+	g.Audio.LoadDefaultAmbient()
+
 	// Sync audio settings
 	g.Audio.SetSoundVolume(g.SettingsUI.Settings.SoundVolume)
 	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
+
+	// Start title music
+	g.Audio.PlayMusic(MusicTitle)
 
 	return g
 }
@@ -267,6 +281,7 @@ func (g *Game) updateTitle(action core.Action) {
 	if action == core.ActionConfirm {
 		g.Audio.PlaySound(SoundMenuConfirm)
 		g.State.OpenMainMenu()
+		g.updateMusicForState()
 	}
 }
 
@@ -287,6 +302,7 @@ func (g *Game) updateMainMenu(action core.Action) {
 	if action == core.ActionCancel {
 		g.Audio.PlaySound(SoundMenuCancel)
 		g.State.ReturnToTitle()
+		g.updateMusicForState()
 		return
 	}
 
@@ -302,11 +318,13 @@ func (g *Game) updateMainMenu(action core.Action) {
 			g.InitGame()
 			g.GameInProgress = true
 			g.MainMenu.SetHasSaveGame(true)
+			g.updateMusicForState()
 		case MainMenuContinue:
 			// Resume the existing game
 			if g.GameInProgress && g.Player != nil {
 				g.Audio.PlaySound(SoundMenuConfirm)
 				g.State.SetState(core.StatePlaying)
+				g.updateMusicForState()
 			}
 		case MainMenuSettings:
 			g.Audio.PlaySound(SoundMenuConfirm)
@@ -315,6 +333,7 @@ func (g *Game) updateMainMenu(action core.Action) {
 			g.Audio.PlaySound(SoundMenuCancel)
 			// Return to title screen
 			g.State.ReturnToTitle()
+			g.updateMusicForState()
 		}
 	}
 }
@@ -368,10 +387,39 @@ func (g *Game) syncAudioSettings() {
 	g.Audio.SetMusicVolume(g.SettingsUI.Settings.MusicVolume)
 }
 
+// updateMusicForState updates the background music based on the current game state.
+func (g *Game) updateMusicForState() {
+	switch g.State.CurrentState {
+	case core.StateTitle:
+		g.Audio.PlayMusic(MusicTitle)
+		g.Audio.StopAmbient()
+	case core.StateMainMenu:
+		g.Audio.PlayMusic(MusicMainMenu)
+		g.Audio.StopAmbient()
+	case core.StatePlaying:
+		g.Audio.PlayMusic(MusicExploration)
+		g.Audio.PlayAmbient(AmbientDungeon)
+	case core.StateCombat:
+		g.Audio.PlayMusic(MusicCombat)
+		g.Audio.StopAmbient()
+	case core.StateGameOver:
+		g.Audio.PlayMusic(MusicDefeat)
+		g.Audio.StopAmbient()
+	case core.StatePaused:
+		// Keep current music but at lower volume could be an option
+		// For now, we continue current music
+	case core.StateInventory:
+		// Keep current music playing while in inventory
+	case core.StateSettings:
+		// Keep current music playing while in settings
+	}
+}
+
 func (g *Game) updatePlaying(action core.Action) {
 	if action == core.ActionPause {
 		g.Audio.PlaySound(SoundPause)
 		g.State.Pause()
+		// Music continues playing while paused
 		return
 	}
 
@@ -424,6 +472,7 @@ func (g *Game) updatePaused(action core.Action) {
 		g.Audio.PlaySound(SoundUnpause)
 		g.State.Pause()
 		g.Menu.ResetPauseSelection()
+		g.updateMusicForState()
 		return
 	}
 
@@ -432,6 +481,7 @@ func (g *Game) updatePaused(action core.Action) {
 		g.Audio.PlaySound(SoundUnpause)
 		g.State.Pause()
 		g.Menu.ResetPauseSelection()
+		g.updateMusicForState()
 		return
 	}
 
@@ -442,6 +492,7 @@ func (g *Game) updatePaused(action core.Action) {
 			g.Audio.PlaySound(SoundUnpause)
 			g.State.Pause()
 			g.Menu.ResetPauseSelection()
+			g.updateMusicForState()
 		case PauseMenuSettings:
 			g.Audio.PlaySound(SoundMenuConfirm)
 			g.State.OpenSettings()
@@ -450,6 +501,7 @@ func (g *Game) updatePaused(action core.Action) {
 			// Return to main menu, keeping game state for continue
 			g.State.ReturnToMainMenu()
 			g.Menu.ResetPauseSelection()
+			g.updateMusicForState()
 		}
 	}
 }
@@ -466,6 +518,7 @@ func (g *Game) updateGameOver(action core.Action) {
 		g.MainMenu.SetHasSaveGame(false)
 		g.MainMenu.ResetSelection()
 		g.State.OpenMainMenu()
+		g.updateMusicForState()
 	}
 }
 
@@ -532,6 +585,7 @@ func (g *Game) updateCombat(action core.Action) {
 	combat := g.State.Combat
 	if combat == nil || !combat.IsActive() {
 		g.State.ExitCombat()
+		g.updateMusicForState()
 		return
 	}
 
@@ -543,8 +597,10 @@ func (g *Game) updateCombat(action core.Action) {
 		case core.CombatPhaseDefeat:
 			g.Audio.PlaySound(SoundDefeat)
 			g.State.HandleCombatDefeat()
+			g.updateMusicForState()
 		case core.CombatPhaseFlee:
 			g.State.HandleCombatFlee()
+			g.updateMusicForState()
 		}
 		return
 	}
@@ -578,6 +634,7 @@ func (g *Game) enterCombatWith(enemy *core.Entity) {
 	if g.State.EnterCombat(participants) {
 		g.Audio.PlaySound(SoundCombatStart)
 		g.State.AddMessage("Combat with " + enemy.Name + "!")
+		g.updateMusicForState()
 	}
 }
 
@@ -798,9 +855,11 @@ func (g *Game) processCombatResolution() {
 // handleCombatVictory processes victory in combat.
 func (g *Game) handleCombatVictory() {
 	g.Audio.PlaySound(SoundVictory)
+	g.Audio.PlayMusic(MusicVictory) // Play victory music briefly
 	g.State.AddMessage("Victory!")
 	g.State.HandleCombatVictory()
-	g.ProcessTurn() // Process a turn for any waiting enemies
+	g.updateMusicForState() // Switch back to exploration music
+	g.ProcessTurn()         // Process a turn for any waiting enemies
 }
 
 // isAdjacent checks if two entities are adjacent (Manhattan distance of 1).
@@ -907,6 +966,7 @@ func (g *Game) handleCombat(attacker, defender *core.Entity) {
 	if !g.Player.IsAlive() {
 		g.Audio.PlaySound(SoundGameOver)
 		g.State.GameOver()
+		g.updateMusicForState()
 	}
 }
 
@@ -1496,6 +1556,7 @@ func (g *Game) processEnemyTurns() {
 		// Check if player died
 		if !g.Player.IsAlive() {
 			g.State.GameOver()
+			g.updateMusicForState()
 			return
 		}
 	}
@@ -1566,6 +1627,7 @@ func (g *Game) enemyAttack(attacker, defender *core.Entity) {
 	if result.DefenderDied && defender.ID == g.Player.ID {
 		g.Audio.PlaySound(SoundGameOver)
 		g.State.GameOver()
+		g.updateMusicForState()
 	}
 }
 
