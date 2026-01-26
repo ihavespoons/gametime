@@ -213,25 +213,41 @@ func TestValidTransition(t *testing.T) {
 		expected bool
 	}{
 		// Valid transitions from Title
-		{"Title to Playing", StateTitle, StatePlaying, true},
+		{"Title to MainMenu", StateTitle, StateMainMenu, true},
+		{"Title to Playing", StateTitle, StatePlaying, false},
 		{"Title to Paused", StateTitle, StatePaused, false},
 		{"Title to GameOver", StateTitle, StateGameOver, false},
 		{"Title to Inventory", StateTitle, StateInventory, false},
+
+		// Valid transitions from MainMenu
+		{"MainMenu to Playing", StateMainMenu, StatePlaying, true},
+		{"MainMenu to Settings", StateMainMenu, StateSettings, true},
+		{"MainMenu to Title", StateMainMenu, StateTitle, true},
+		{"MainMenu to Paused", StateMainMenu, StatePaused, false},
 
 		// Valid transitions from Playing
 		{"Playing to Paused", StatePlaying, StatePaused, true},
 		{"Playing to GameOver", StatePlaying, StateGameOver, true},
 		{"Playing to Inventory", StatePlaying, StateInventory, true},
 		{"Playing to Title", StatePlaying, StateTitle, false},
+		{"Playing to MainMenu", StatePlaying, StateMainMenu, false},
 
 		// Valid transitions from Paused
 		{"Paused to Playing", StatePaused, StatePlaying, true},
-		{"Paused to Title", StatePaused, StateTitle, true},
+		{"Paused to MainMenu", StatePaused, StateMainMenu, true},
+		{"Paused to Settings", StatePaused, StateSettings, true},
+		{"Paused to Title", StatePaused, StateTitle, false},
 		{"Paused to GameOver", StatePaused, StateGameOver, false},
 		{"Paused to Inventory", StatePaused, StateInventory, false},
 
+		// Valid transitions from Settings
+		{"Settings to MainMenu", StateSettings, StateMainMenu, true},
+		{"Settings to Paused", StateSettings, StatePaused, true},
+		{"Settings to Playing", StateSettings, StatePlaying, false},
+
 		// Valid transitions from GameOver
-		{"GameOver to Title", StateGameOver, StateTitle, true},
+		{"GameOver to MainMenu", StateGameOver, StateMainMenu, true},
+		{"GameOver to Title", StateGameOver, StateTitle, false},
 		{"GameOver to Playing", StateGameOver, StatePlaying, false},
 		{"GameOver to Paused", StateGameOver, StatePaused, false},
 
@@ -253,24 +269,27 @@ func TestStateManager_CanTransitionTo(t *testing.T) {
 	sm := NewStateManager()
 
 	// From Title (initial state)
-	assert.True(t, sm.CanTransitionTo(StatePlaying))
+	assert.True(t, sm.CanTransitionTo(StateMainMenu))
+	assert.False(t, sm.CanTransitionTo(StatePlaying))
 	assert.False(t, sm.CanTransitionTo(StatePaused))
 	assert.False(t, sm.CanTransitionTo(StateGameOver))
 
-	// After starting game
+	// After going to main menu and starting game
+	sm.OpenMainMenu()
 	sm.StartGame()
 	assert.True(t, sm.CanTransitionTo(StatePaused))
 	assert.True(t, sm.CanTransitionTo(StateGameOver))
 	assert.True(t, sm.CanTransitionTo(StateInventory))
 	assert.False(t, sm.CanTransitionTo(StateTitle))
+	assert.False(t, sm.CanTransitionTo(StateMainMenu))
 }
 
 func TestStateManager_TransitionTo(t *testing.T) {
 	t.Run("valid transition", func(t *testing.T) {
 		sm := NewStateManager()
-		result := sm.TransitionTo(StatePlaying)
+		result := sm.TransitionTo(StateMainMenu)
 		assert.True(t, result)
-		assert.Equal(t, StatePlaying, sm.CurrentState)
+		assert.Equal(t, StateMainMenu, sm.CurrentState)
 		assert.Equal(t, StateTitle, sm.PreviousState)
 	})
 
@@ -284,10 +303,15 @@ func TestStateManager_TransitionTo(t *testing.T) {
 	t.Run("chain of transitions", func(t *testing.T) {
 		sm := NewStateManager()
 
-		// Title -> Playing
+		// Title -> MainMenu
+		assert.True(t, sm.TransitionTo(StateMainMenu))
+		assert.Equal(t, StateMainMenu, sm.CurrentState)
+		assert.Equal(t, StateTitle, sm.PreviousState)
+
+		// MainMenu -> Playing
 		assert.True(t, sm.TransitionTo(StatePlaying))
 		assert.Equal(t, StatePlaying, sm.CurrentState)
-		assert.Equal(t, StateTitle, sm.PreviousState)
+		assert.Equal(t, StateMainMenu, sm.PreviousState)
 
 		// Playing -> Paused
 		assert.True(t, sm.TransitionTo(StatePaused))
@@ -304,9 +328,9 @@ func TestStateManager_TransitionTo(t *testing.T) {
 		assert.Equal(t, StateGameOver, sm.CurrentState)
 		assert.Equal(t, StatePlaying, sm.PreviousState)
 
-		// GameOver -> Title
-		assert.True(t, sm.TransitionTo(StateTitle))
-		assert.Equal(t, StateTitle, sm.CurrentState)
+		// GameOver -> MainMenu
+		assert.True(t, sm.TransitionTo(StateMainMenu))
+		assert.Equal(t, StateMainMenu, sm.CurrentState)
 		assert.Equal(t, StateGameOver, sm.PreviousState)
 	})
 }
@@ -351,31 +375,42 @@ func TestStateManager_Resume(t *testing.T) {
 }
 
 func TestStateManager_ReturnToTitle(t *testing.T) {
-	t.Run("from paused", func(t *testing.T) {
+	t.Run("from main menu", func(t *testing.T) {
 		sm := NewStateManager()
+		sm.OpenMainMenu()
+
+		result := sm.ReturnToTitle()
+		assert.True(t, result)
+		assert.Equal(t, StateTitle, sm.CurrentState)
+		assert.Equal(t, StateMainMenu, sm.PreviousState)
+		assert.Equal(t, 0, sm.TurnNumber)
+	})
+
+	t.Run("from paused fails", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.OpenMainMenu()
 		sm.StartGame()
 		sm.Pause()
 
 		result := sm.ReturnToTitle()
-		assert.True(t, result)
-		assert.Equal(t, StateTitle, sm.CurrentState)
-		assert.Equal(t, StatePaused, sm.PreviousState)
-		assert.Equal(t, 0, sm.TurnNumber)
+		assert.False(t, result)
+		assert.Equal(t, StatePaused, sm.CurrentState)
 	})
 
-	t.Run("from game over", func(t *testing.T) {
+	t.Run("from game over fails", func(t *testing.T) {
 		sm := NewStateManager()
+		sm.OpenMainMenu()
 		sm.StartGame()
 		sm.GameOver()
 
 		result := sm.ReturnToTitle()
-		assert.True(t, result)
-		assert.Equal(t, StateTitle, sm.CurrentState)
-		assert.Equal(t, StateGameOver, sm.PreviousState)
+		assert.False(t, result)
+		assert.Equal(t, StateGameOver, sm.CurrentState)
 	})
 
 	t.Run("from playing fails", func(t *testing.T) {
 		sm := NewStateManager()
+		sm.OpenMainMenu()
 		sm.StartGame()
 
 		result := sm.ReturnToTitle()
@@ -389,6 +424,43 @@ func TestStateManager_ReturnToTitle(t *testing.T) {
 		result := sm.ReturnToTitle()
 		assert.False(t, result)
 		assert.Equal(t, StateTitle, sm.CurrentState)
+	})
+}
+
+func TestStateManager_ReturnToMainMenu(t *testing.T) {
+	t.Run("from paused", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.OpenMainMenu()
+		sm.StartGame()
+		sm.Pause()
+
+		result := sm.ReturnToMainMenu()
+		assert.True(t, result)
+		assert.Equal(t, StateMainMenu, sm.CurrentState)
+		assert.Equal(t, StatePaused, sm.PreviousState)
+		assert.Equal(t, 0, sm.TurnNumber)
+	})
+
+	t.Run("from game over", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.OpenMainMenu()
+		sm.StartGame()
+		sm.GameOver()
+
+		result := sm.ReturnToMainMenu()
+		assert.True(t, result)
+		assert.Equal(t, StateMainMenu, sm.CurrentState)
+		assert.Equal(t, StateGameOver, sm.PreviousState)
+	})
+
+	t.Run("from playing fails", func(t *testing.T) {
+		sm := NewStateManager()
+		sm.OpenMainMenu()
+		sm.StartGame()
+
+		result := sm.ReturnToMainMenu()
+		assert.False(t, result)
+		assert.Equal(t, StatePlaying, sm.CurrentState)
 	})
 }
 

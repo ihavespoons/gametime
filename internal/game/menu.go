@@ -8,6 +8,15 @@ import (
 	"github.com/ihavespoons/gametime/pkg/config"
 )
 
+// PauseMenuOption represents an option in the pause menu.
+type PauseMenuOption int
+
+const (
+	PauseMenuResume PauseMenuOption = iota
+	PauseMenuSettings
+	PauseMenuMainMenu
+)
+
 // MenuUI handles drawing menu screens.
 type MenuUI struct {
 	// Pre-rendered images
@@ -17,6 +26,9 @@ type MenuUI struct {
 	// Layout
 	buttonWidth  int
 	buttonHeight int
+
+	// Pause menu state
+	PauseSelectedOption PauseMenuOption
 }
 
 // NewMenuUI creates a new menu UI.
@@ -98,8 +110,8 @@ func (m *MenuUI) DrawPauseScreen(screen *ebiten.Image) {
 	centerY := config.ScreenHeight / 2
 
 	// Draw pause box
-	boxWidth := 250
-	boxHeight := 150
+	boxWidth := 280
+	boxHeight := 220
 	box := ebiten.NewImage(boxWidth, boxHeight)
 	box.Fill(color.RGBA{R: 40, G: 40, B: 60, A: 255})
 	m.drawBorder(box, color.RGBA{R: 100, G: 100, B: 140, A: 255}, 2)
@@ -108,10 +120,75 @@ func (m *MenuUI) DrawPauseScreen(screen *ebiten.Image) {
 	op.GeoM.Translate(float64(centerX-boxWidth/2), float64(centerY-boxHeight/2))
 	screen.DrawImage(box, op)
 
-	// Draw pause text
-	m.drawTextCentered(screen, "PAUSED", centerX, centerY-40, color.RGBA{R: 255, G: 255, B: 255, A: 255})
-	m.drawTextCentered(screen, "Press P or ESC to Resume", centerX, centerY, color.RGBA{R: 180, G: 180, B: 200, A: 255})
-	m.drawTextCentered(screen, "Game is paused...", centerX, centerY+40, color.RGBA{R: 120, G: 120, B: 140, A: 255})
+	// Draw pause title
+	m.drawTextCentered(screen, "PAUSED", centerX, centerY-80, color.RGBA{R: 255, G: 220, B: 100, A: 255})
+
+	// Draw menu options
+	options := []struct {
+		option PauseMenuOption
+		label  string
+	}{
+		{PauseMenuResume, "Resume"},
+		{PauseMenuSettings, "Settings"},
+		{PauseMenuMainMenu, "Main Menu"},
+	}
+
+	startY := centerY - 30
+	for i, opt := range options {
+		y := startY + i*40
+
+		// Determine colors based on selection
+		var textColor color.RGBA
+		if opt.option == m.PauseSelectedOption {
+			textColor = color.RGBA{R: 255, G: 255, B: 255, A: 255}
+			// Draw selection indicator
+			indicator := ebiten.NewImage(8, 8)
+			indicator.Fill(color.RGBA{R: 255, G: 220, B: 100, A: 255})
+			indOp := &ebiten.DrawImageOptions{}
+			indOp.GeoM.Translate(float64(centerX-70), float64(y+2))
+			screen.DrawImage(indicator, indOp)
+		} else {
+			textColor = color.RGBA{R: 180, G: 180, B: 200, A: 255}
+		}
+
+		m.drawTextCentered(screen, opt.label, centerX, y, textColor)
+	}
+
+	// Draw hints
+	hintY := centerY + 80
+	m.drawTextCentered(screen, "Up/Down - Navigate", centerX, hintY, color.RGBA{R: 100, G: 100, B: 120, A: 255})
+	m.drawTextCentered(screen, "Enter - Select", centerX, hintY+16, color.RGBA{R: 100, G: 100, B: 120, A: 255})
+}
+
+// MovePauseSelection moves the pause menu selection up or down.
+func (m *MenuUI) MovePauseSelection(delta int) {
+	options := []PauseMenuOption{PauseMenuResume, PauseMenuSettings, PauseMenuMainMenu}
+	currentIndex := 0
+	for i, opt := range options {
+		if opt == m.PauseSelectedOption {
+			currentIndex = i
+			break
+		}
+	}
+
+	newIndex := currentIndex + delta
+	if newIndex < 0 {
+		newIndex = len(options) - 1
+	} else if newIndex >= len(options) {
+		newIndex = 0
+	}
+
+	m.PauseSelectedOption = options[newIndex]
+}
+
+// GetPauseSelectedOption returns the currently selected pause menu option.
+func (m *MenuUI) GetPauseSelectedOption() PauseMenuOption {
+	return m.PauseSelectedOption
+}
+
+// ResetPauseSelection resets the pause menu selection to Resume.
+func (m *MenuUI) ResetPauseSelection() {
+	m.PauseSelectedOption = PauseMenuResume
 }
 
 // DrawGameOverScreen renders the game over screen.

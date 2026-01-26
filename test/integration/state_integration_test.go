@@ -15,7 +15,11 @@ func TestGameStateTransitions(t *testing.T) {
 	// Initial state should be Title
 	assert.Equal(t, core.StateTitle, sm.CurrentState)
 
-	// Title -> Playing (via StartGame)
+	// Title -> MainMenu (via OpenMainMenu)
+	sm.OpenMainMenu()
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
+
+	// MainMenu -> Playing (via StartGame)
 	sm.StartGame()
 	assert.Equal(t, core.StatePlaying, sm.CurrentState)
 	assert.Equal(t, 1, sm.TurnNumber)
@@ -42,9 +46,79 @@ func TestGameStateTransitions(t *testing.T) {
 	sm.GameOver()
 	assert.Equal(t, core.StateGameOver, sm.CurrentState)
 
-	// GameOver -> Title (via ReturnToTitle)
+	// GameOver -> MainMenu (via ReturnToMainMenu)
+	assert.True(t, sm.ReturnToMainMenu())
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
+}
+
+// TestMainMenuTransitions tests main menu specific transitions.
+func TestMainMenuTransitions(t *testing.T) {
+	sm := core.NewStateManager()
+
+	// Initial state should be Title
+	assert.Equal(t, core.StateTitle, sm.CurrentState)
+
+	// Title -> MainMenu
+	sm.OpenMainMenu()
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
+
+	// MainMenu -> Settings
+	sm.OpenSettings()
+	assert.Equal(t, core.StateSettings, sm.CurrentState)
+	assert.Equal(t, core.StateMainMenu, sm.PreviousState)
+
+	// Settings -> MainMenu (via CloseSettings)
+	sm.CloseSettings()
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
+
+	// MainMenu -> Title (via ReturnToTitle)
 	assert.True(t, sm.ReturnToTitle())
 	assert.Equal(t, core.StateTitle, sm.CurrentState)
+}
+
+// TestSettingsFromPause tests settings access from pause menu.
+func TestSettingsFromPause(t *testing.T) {
+	sm := core.NewStateManager()
+
+	// Start game
+	sm.OpenMainMenu()
+	sm.StartGame()
+	assert.Equal(t, core.StatePlaying, sm.CurrentState)
+
+	// Pause
+	sm.Pause()
+	assert.Equal(t, core.StatePaused, sm.CurrentState)
+
+	// Paused -> Settings
+	sm.OpenSettings()
+	assert.Equal(t, core.StateSettings, sm.CurrentState)
+	assert.Equal(t, core.StatePaused, sm.PreviousState)
+
+	// Settings -> Paused (via CloseSettings)
+	sm.CloseSettings()
+	assert.Equal(t, core.StatePaused, sm.CurrentState)
+
+	// Resume
+	sm.Resume()
+	assert.Equal(t, core.StatePlaying, sm.CurrentState)
+}
+
+// TestReturnToMainMenuFromPause tests returning to main menu from pause.
+func TestReturnToMainMenuFromPause(t *testing.T) {
+	sm := core.NewStateManager()
+
+	// Start game
+	sm.OpenMainMenu()
+	sm.StartGame()
+	assert.Equal(t, core.StatePlaying, sm.CurrentState)
+
+	// Pause
+	sm.Pause()
+	assert.Equal(t, core.StatePaused, sm.CurrentState)
+
+	// Return to main menu
+	assert.True(t, sm.ReturnToMainMenu())
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
 }
 
 // TestCombatStateTransitions tests combat-specific state transitions.
@@ -95,13 +169,20 @@ func TestInvalidStateTransitions(t *testing.T) {
 	// Cannot go from Title to Inventory
 	assert.False(t, sm.CanTransitionTo(core.StateInventory))
 
-	// Start game and test more invalid transitions
+	// Cannot go from Title to Playing directly (must go through MainMenu)
+	assert.False(t, sm.CanTransitionTo(core.StatePlaying))
+
+	// Go to main menu and start game
+	sm.OpenMainMenu()
 	sm.StartGame()
 
 	// Cannot go from Playing to Title directly
 	assert.False(t, sm.CanTransitionTo(core.StateTitle))
 	assert.False(t, sm.TransitionTo(core.StateTitle))
 	assert.Equal(t, core.StatePlaying, sm.CurrentState)
+
+	// Cannot go from Playing to MainMenu directly (must go through Paused)
+	assert.False(t, sm.CanTransitionTo(core.StateMainMenu))
 }
 
 // TestTurnStateAdvancement tests turn state progression.

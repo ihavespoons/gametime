@@ -92,9 +92,26 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		}
 		return
 
+	case core.StateMainMenu:
+		if g.MainMenu != nil {
+			g.MainMenu.Draw(screen)
+		}
+		return
+
 	case core.StateGameOver:
 		if g.Menu != nil {
 			g.Menu.DrawGameOverScreen(screen, g.Player, g.State.TurnNumber)
+		}
+		return
+
+	case core.StateSettings:
+		// Draw game background if coming from pause, otherwise dark background
+		if g.State.PreviousState == core.StatePaused && g.Dungeon != nil {
+			r.DrawDungeon(screen, g)
+			r.DrawEntities(screen, g)
+		}
+		if g.SettingsUI != nil {
+			g.SettingsUI.Draw(screen)
 		}
 		return
 
@@ -109,6 +126,10 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		// Draw controls help
 		if g.Menu != nil {
 			g.Menu.DrawControlsHelp(screen)
+		}
+		// Draw FPS if enabled
+		if g.SettingsUI != nil && g.SettingsUI.Settings.ShowFPS {
+			r.DrawFPS(screen)
 		}
 
 	case core.StatePaused:
@@ -138,6 +159,10 @@ func (r *Renderer) Draw(screen *ebiten.Image, g *Game) {
 		if g.CombatUI != nil && g.State.Combat != nil {
 			g.CombatUI.Draw(screen, g.Player, g.State.Combat)
 		}
+		// Draw FPS if enabled
+		if g.SettingsUI != nil && g.SettingsUI.Settings.ShowFPS {
+			r.DrawFPS(screen)
+		}
 	}
 }
 
@@ -146,10 +171,14 @@ func (r *Renderer) getBackgroundColor(state core.GameState) color.RGBA {
 	switch state {
 	case core.StateTitle:
 		return color.RGBA{R: 30, G: 30, B: 50, A: 255}
+	case core.StateMainMenu:
+		return color.RGBA{R: 20, G: 20, B: 35, A: 255}
 	case core.StatePlaying:
 		return color.RGBA{R: 20, G: 20, B: 30, A: 255}
 	case core.StatePaused:
 		return color.RGBA{R: 40, G: 40, B: 60, A: 255}
+	case core.StateSettings:
+		return color.RGBA{R: 20, G: 20, B: 35, A: 255}
 	case core.StateGameOver:
 		return color.RGBA{R: 50, G: 20, B: 20, A: 255}
 	case core.StateInventory:
@@ -159,6 +188,57 @@ func (r *Renderer) getBackgroundColor(state core.GameState) color.RGBA {
 	default:
 		return color.RGBA{R: 20, G: 20, B: 30, A: 255}
 	}
+}
+
+// DrawFPS draws the current FPS in the top-left corner.
+func (r *Renderer) DrawFPS(screen *ebiten.Image) {
+	fps := int(ebiten.ActualFPS())
+	fpsText := "FPS: " + r.intToString(fps)
+
+	// Draw background box
+	boxWidth := len(fpsText)*7 + 10
+	box := ebiten.NewImage(boxWidth, 18)
+	box.Fill(color.RGBA{R: 0, G: 0, B: 0, A: 150})
+	screen.DrawImage(box, nil)
+
+	// Draw FPS text
+	r.drawText(screen, fpsText, 5, 4, color.RGBA{R: 200, G: 200, B: 200, A: 255})
+}
+
+// drawText draws text at the specified position.
+func (r *Renderer) drawText(screen *ebiten.Image, str string, x, y int, clr color.Color) {
+	for i, ch := range str {
+		if ch != ' ' {
+			charImg := ebiten.NewImage(6, 10)
+			charImg.Fill(clr)
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(float64(x+i*7), float64(y))
+			screen.DrawImage(charImg, op)
+		}
+	}
+}
+
+// intToString converts an int to string.
+func (r *Renderer) intToString(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	negative := n < 0
+	if negative {
+		n = -n
+	}
+	digits := make([]byte, 0, 10)
+	for n > 0 {
+		digits = append(digits, byte('0'+n%10))
+		n /= 10
+	}
+	for i, j := 0, len(digits)-1; i < j; i, j = i+1, j-1 {
+		digits[i], digits[j] = digits[j], digits[i]
+	}
+	if negative {
+		return "-" + string(digits)
+	}
+	return string(digits)
 }
 
 // DrawDungeon renders the dungeon tiles with fog of war.

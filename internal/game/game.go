@@ -27,31 +27,39 @@ type Game struct {
 	Assets      *AssetManager
 
 	// UI components
-	HUD      *HUD
-	Menu     *MenuUI
-	CombatUI *CombatUI
+	HUD        *HUD
+	Menu       *MenuUI
+	CombatUI   *CombatUI
+	MainMenu   *MainMenuUI
+	SettingsUI *SettingsUI
 
 	// Dungeon
 	Dungeon *dungeon.Dungeon
 
 	// Player reference for quick access
 	Player *core.Entity
+
+	// Track if a game is in progress (for Continue option in main menu)
+	GameInProgress bool
 }
 
 // New creates a new Game instance with default settings.
 func New() *Game {
 	g := &Game{
-		Width:       config.TilesX(),
-		Height:      config.TilesY(),
-		Entities:    core.NewEntityManager(),
-		State:       core.NewStateManager(),
-		Input:       NewInputHandler(),
-		Renderer:    NewRenderer(),
-		InventoryUI: NewInventoryUI(),
-		Assets:      NewAssetManager(DefaultAssetPath()),
-		HUD:         NewHUD(),
-		Menu:        NewMenuUI(),
-		CombatUI:    NewCombatUI(),
+		Width:          config.TilesX(),
+		Height:         config.TilesY(),
+		Entities:       core.NewEntityManager(),
+		State:          core.NewStateManager(),
+		Input:          NewInputHandler(),
+		Renderer:       NewRenderer(),
+		InventoryUI:    NewInventoryUI(),
+		Assets:         NewAssetManager(DefaultAssetPath()),
+		HUD:            NewHUD(),
+		Menu:           NewMenuUI(),
+		CombatUI:       NewCombatUI(),
+		MainMenu:       NewMainMenuUI(),
+		SettingsUI:     NewSettingsUI(),
+		GameInProgress: false,
 	}
 
 	// Load default assets and transfer to renderer
@@ -64,17 +72,20 @@ func New() *Game {
 // NewWithAssetPath creates a new Game instance with a custom asset path.
 func NewWithAssetPath(assetPath string) *Game {
 	g := &Game{
-		Width:       config.TilesX(),
-		Height:      config.TilesY(),
-		Entities:    core.NewEntityManager(),
-		State:       core.NewStateManager(),
-		Input:       NewInputHandler(),
-		Renderer:    NewRenderer(),
-		InventoryUI: NewInventoryUI(),
-		Assets:      NewAssetManager(assetPath),
-		HUD:         NewHUD(),
-		Menu:        NewMenuUI(),
-		CombatUI:    NewCombatUI(),
+		Width:          config.TilesX(),
+		Height:         config.TilesY(),
+		Entities:       core.NewEntityManager(),
+		State:          core.NewStateManager(),
+		Input:          NewInputHandler(),
+		Renderer:       NewRenderer(),
+		InventoryUI:    NewInventoryUI(),
+		Assets:         NewAssetManager(assetPath),
+		HUD:            NewHUD(),
+		Menu:           NewMenuUI(),
+		CombatUI:       NewCombatUI(),
+		MainMenu:       NewMainMenuUI(),
+		SettingsUI:     NewSettingsUI(),
+		GameInProgress: false,
 	}
 
 	// Load default assets and transfer to renderer
@@ -206,10 +217,14 @@ func (g *Game) Update() error {
 	switch g.State.CurrentState {
 	case core.StateTitle:
 		g.updateTitle(action)
+	case core.StateMainMenu:
+		g.updateMainMenu(action)
 	case core.StatePlaying:
 		g.updatePlaying(action)
 	case core.StatePaused:
 		g.updatePaused(action)
+	case core.StateSettings:
+		g.updateSettings(action)
 	case core.StateGameOver:
 		g.updateGameOver(action)
 	case core.StateInventory:
@@ -226,7 +241,84 @@ func (g *Game) Update() error {
 
 func (g *Game) updateTitle(action core.Action) {
 	if action == core.ActionConfirm {
-		g.InitGame()
+		g.State.OpenMainMenu()
+	}
+}
+
+func (g *Game) updateMainMenu(action core.Action) {
+	// Handle navigation
+	if action == core.ActionMoveUp {
+		g.MainMenu.MoveSelection(-1)
+		return
+	}
+	if action == core.ActionMoveDown {
+		g.MainMenu.MoveSelection(1)
+		return
+	}
+
+	// Handle cancel - return to title
+	if action == core.ActionCancel {
+		g.State.ReturnToTitle()
+		return
+	}
+
+	// Handle selection
+	if action == core.ActionConfirm {
+		if !g.MainMenu.IsOptionActive() {
+			return
+		}
+
+		switch g.MainMenu.GetSelectedOption() {
+		case MainMenuNewGame:
+			g.InitGame()
+			g.GameInProgress = true
+			g.MainMenu.SetHasSaveGame(true)
+		case MainMenuContinue:
+			// Resume the existing game
+			if g.GameInProgress && g.Player != nil {
+				g.State.SetState(core.StatePlaying)
+			}
+		case MainMenuSettings:
+			g.State.OpenSettings()
+		case MainMenuQuit:
+			// Return to title screen
+			g.State.ReturnToTitle()
+		}
+	}
+}
+
+func (g *Game) updateSettings(action core.Action) {
+	// Handle navigation
+	if action == core.ActionMoveUp {
+		g.SettingsUI.MoveSelection(-1)
+		return
+	}
+	if action == core.ActionMoveDown {
+		g.SettingsUI.MoveSelection(1)
+		return
+	}
+
+	// Handle value adjustment
+	if action == core.ActionMoveLeft {
+		g.SettingsUI.AdjustValue(-1)
+		return
+	}
+	if action == core.ActionMoveRight {
+		g.SettingsUI.AdjustValue(1)
+		return
+	}
+
+	// Handle cancel or back button
+	if action == core.ActionCancel || (action == core.ActionConfirm && g.SettingsUI.IsBackSelected()) {
+		g.State.CloseSettings()
+		return
+	}
+
+	// Handle confirm for toggle options
+	if action == core.ActionConfirm {
+		if g.SettingsUI.GetSelectedOption() == SettingsShowFPS {
+			g.SettingsUI.AdjustValue(1) // Toggle
+		}
 	}
 }
 
@@ -267,18 +359,57 @@ func (g *Game) updatePlaying(action core.Action) {
 }
 
 func (g *Game) updatePaused(action core.Action) {
-	if action == core.ActionPause || action == core.ActionCancel {
+	// Handle navigation
+	if action == core.ActionMoveUp {
+		g.Menu.MovePauseSelection(-1)
+		return
+	}
+	if action == core.ActionMoveDown {
+		g.Menu.MovePauseSelection(1)
+		return
+	}
+
+	// Handle quick resume with P
+	if action == core.ActionPause {
 		g.State.Pause()
+		g.Menu.ResetPauseSelection()
+		return
+	}
+
+	// Handle cancel - resume game
+	if action == core.ActionCancel {
+		g.State.Pause()
+		g.Menu.ResetPauseSelection()
+		return
+	}
+
+	// Handle selection
+	if action == core.ActionConfirm {
+		switch g.Menu.GetPauseSelectedOption() {
+		case PauseMenuResume:
+			g.State.Pause()
+			g.Menu.ResetPauseSelection()
+		case PauseMenuSettings:
+			g.State.OpenSettings()
+		case PauseMenuMainMenu:
+			// Return to main menu, keeping game state for continue
+			g.State.ReturnToMainMenu()
+			g.Menu.ResetPauseSelection()
+		}
 	}
 }
 
 func (g *Game) updateGameOver(action core.Action) {
 	if action == core.ActionConfirm {
-		// Reset game
+		// Reset game and go to main menu
 		g.Entities = core.NewEntityManager()
 		g.State = core.NewStateManager()
 		g.Player = nil
 		g.Dungeon = nil
+		g.GameInProgress = false
+		g.MainMenu.SetHasSaveGame(false)
+		g.MainMenu.ResetSelection()
+		g.State.OpenMainMenu()
 	}
 }
 

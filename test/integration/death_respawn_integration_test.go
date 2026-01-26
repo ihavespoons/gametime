@@ -90,9 +90,9 @@ func TestPlayerDeathWorkflow(t *testing.T) {
 	sm.GameOver()
 	assert.Equal(t, core.StateGameOver, sm.CurrentState)
 
-	// Verify we can return to title
-	assert.True(t, sm.ReturnToTitle())
-	assert.Equal(t, core.StateTitle, sm.CurrentState)
+	// Verify we can return to main menu
+	assert.True(t, sm.ReturnToMainMenu())
+	assert.Equal(t, core.StateMainMenu, sm.CurrentState)
 }
 
 // TestEnemyRespawnWorkflow tests the enemy respawn system.

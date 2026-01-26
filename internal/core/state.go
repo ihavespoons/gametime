@@ -6,10 +6,14 @@ type GameState int
 const (
 	// StateTitle is the title/menu screen.
 	StateTitle GameState = iota
+	// StateMainMenu is the main menu with options.
+	StateMainMenu
 	// StatePlaying is the main gameplay state.
 	StatePlaying
 	// StatePaused is when the game is paused.
 	StatePaused
+	// StateSettings is when viewing settings.
+	StateSettings
 	// StateGameOver is when the player has died.
 	StateGameOver
 	// StateInventory is when viewing inventory.
@@ -23,10 +27,14 @@ func (s GameState) String() string {
 	switch s {
 	case StateTitle:
 		return "Title"
+	case StateMainMenu:
+		return "MainMenu"
 	case StatePlaying:
 		return "Playing"
 	case StatePaused:
 		return "Paused"
+	case StateSettings:
+		return "Settings"
 	case StateGameOver:
 		return "GameOver"
 	case StateInventory:
@@ -97,13 +105,17 @@ func ValidTransition(from, to GameState) bool {
 	// Define allowed transitions
 	switch from {
 	case StateTitle:
-		return to == StatePlaying
+		return to == StateMainMenu
+	case StateMainMenu:
+		return to == StatePlaying || to == StateSettings || to == StateTitle
 	case StatePlaying:
 		return to == StatePaused || to == StateGameOver || to == StateInventory || to == StateCombat
 	case StatePaused:
-		return to == StatePlaying || to == StateTitle || to == StateCombat
+		return to == StatePlaying || to == StateMainMenu || to == StateSettings || to == StateCombat
+	case StateSettings:
+		return to == StateMainMenu || to == StatePaused
 	case StateGameOver:
-		return to == StateTitle
+		return to == StateMainMenu
 	case StateInventory:
 		return to == StatePlaying || to == StateCombat
 	case StateCombat:
@@ -152,13 +164,36 @@ func (sm *StateManager) IsPlaying() bool {
 	return sm.CurrentState == StatePlaying
 }
 
-// StartGame transitions from title to playing.
+// StartGame transitions from main menu to playing.
 func (sm *StateManager) StartGame() {
 	sm.PreviousState = sm.CurrentState
 	sm.CurrentState = StatePlaying
 	sm.TurnState = TurnPlayerInput
 	sm.TurnNumber = 1
 	sm.Messages = []string{"Welcome to the dungeon!"}
+}
+
+// OpenMainMenu transitions to the main menu from title screen.
+func (sm *StateManager) OpenMainMenu() {
+	if sm.CurrentState == StateTitle {
+		sm.PreviousState = sm.CurrentState
+		sm.CurrentState = StateMainMenu
+	}
+}
+
+// OpenSettings transitions to settings screen.
+func (sm *StateManager) OpenSettings() {
+	if sm.CurrentState == StateMainMenu || sm.CurrentState == StatePaused {
+		sm.PreviousState = sm.CurrentState
+		sm.CurrentState = StateSettings
+	}
+}
+
+// CloseSettings returns from settings to the previous state.
+func (sm *StateManager) CloseSettings() {
+	if sm.CurrentState == StateSettings {
+		sm.CurrentState = sm.PreviousState
+	}
 }
 
 // Pause toggles between playing and paused states.
@@ -182,9 +217,21 @@ func (sm *StateManager) Resume() {
 
 // ReturnToTitle transitions to title screen from valid states.
 func (sm *StateManager) ReturnToTitle() bool {
-	if sm.CurrentState == StatePaused || sm.CurrentState == StateGameOver {
+	if sm.CurrentState == StateMainMenu {
 		sm.PreviousState = sm.CurrentState
 		sm.CurrentState = StateTitle
+		sm.TurnState = TurnPlayerInput
+		sm.TurnNumber = 0
+		return true
+	}
+	return false
+}
+
+// ReturnToMainMenu transitions to main menu from valid states.
+func (sm *StateManager) ReturnToMainMenu() bool {
+	if sm.CurrentState == StatePaused || sm.CurrentState == StateGameOver {
+		sm.PreviousState = sm.CurrentState
+		sm.CurrentState = StateMainMenu
 		sm.TurnState = TurnPlayerInput
 		sm.TurnNumber = 0
 		return true
