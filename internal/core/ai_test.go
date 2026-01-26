@@ -154,11 +154,11 @@ func TestManhattanDist(t *testing.T) {
 
 func TestDecideAction_MoveTowardPlayer(t *testing.T) {
 	tests := []struct {
-		name     string
-		enemyX   int
-		enemyY   int
-		playerX  int
-		playerY  int
+		name      string
+		enemyX    int
+		enemyY    int
+		playerX   int
+		playerY   int
 		expectedX int
 		expectedY int
 	}{

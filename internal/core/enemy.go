@@ -20,11 +20,11 @@ const (
 
 // EnemySpriteInfo contains sprite rendering information for an enemy.
 type EnemySpriteInfo struct {
-	SpriteSheet     string // Name/path of the sprite sheet
-	SpriteX, SpriteY int   // Position in sprite sheet grid (in tiles)
-	Width, Height   int    // Sprite dimensions in pixels
-	AnimationFrames int    // Number of animation frames (1 = static)
-	AnimationSpeed  float64 // Frames per second
+	SpriteSheet      string  // Name/path of the sprite sheet
+	SpriteX, SpriteY int     // Position in sprite sheet grid (in tiles)
+	Width, Height    int     // Sprite dimensions in pixels
+	AnimationFrames  int     // Number of animation frames (1 = static)
+	AnimationSpeed   float64 // Frames per second
 }
 
 // EnemyDefinition defines the properties of an enemy type.
@@ -35,7 +35,7 @@ type EnemyDefinition struct {
 	MaxHealth int
 	Attack    int
 	Defense   int
-	MinLevel  int // Minimum dungeon depth this enemy can spawn on
+	MinLevel  int              // Minimum dungeon depth this enemy can spawn on
 	Sprite    *EnemySpriteInfo // Optional sprite info (nil = use glyph/color only)
 }
 

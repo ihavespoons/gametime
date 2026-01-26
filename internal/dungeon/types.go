@@ -112,9 +112,9 @@ type Level struct {
 	Tiles         [][]TileType
 	Rooms         []Room
 	Corridors     []Corridor
-	StairsUp      *Point // nil if no upstairs (first level)
-	StairsDown    *Point // nil if no downstairs (last level)
-	Depth         int    // 0-indexed level number
+	StairsUp      *Point   // nil if no upstairs (first level)
+	StairsDown    *Point   // nil if no downstairs (last level)
+	Depth         int      // 0-indexed level number
 	Visible       [][]bool // Currently visible tiles
 	Explored      [][]bool // Previously seen tiles (for fog of war)
 }

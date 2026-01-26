@@ -7,11 +7,11 @@ import (
 
 // MouseState tracks mouse button states
 type MouseState struct {
-	X, Y           int
-	LeftPressed    bool
-	LeftJustPressed bool
+	X, Y             int
+	LeftPressed      bool
+	LeftJustPressed  bool
 	LeftJustReleased bool
-	RightPressed   bool
+	RightPressed     bool
 	RightJustPressed bool
 	prevLeftPressed  bool
 	prevRightPressed bool

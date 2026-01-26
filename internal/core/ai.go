@@ -14,12 +14,12 @@ const (
 
 // AIComponent stores AI-related state for an entity.
 type AIComponent struct {
-	Behavior      AIBehavior
-	DetectRange   int // Range at which enemy detects player
-	AggroRange    int // Range at which enemy will chase player
-	IsAggro       bool
-	HomeX, HomeY  int // Original spawn position (for guard behavior)
-	WanderRadius  int // How far from home position to wander
+	Behavior     AIBehavior
+	DetectRange  int // Range at which enemy detects player
+	AggroRange   int // Range at which enemy will chase player
+	IsAggro      bool
+	HomeX, HomeY int // Original spawn position (for guard behavior)
+	WanderRadius int // How far from home position to wander
 }
 
 // NewAIComponent creates a default AI component with chase behavior.
@@ -65,9 +65,9 @@ func (ai *AIComponent) WithWanderRadius(r int) *AIComponent {
 
 // AIAction represents an action the AI wants to take.
 type AIAction struct {
-	Type   AIActionType
+	Type             AIActionType
 	TargetX, TargetY int
-	Target *Entity
+	Target           *Entity
 }
 
 // AIActionType represents the type of action.

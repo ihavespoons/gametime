@@ -8,11 +8,11 @@ import (
 
 func TestClamp(t *testing.T) {
 	tests := []struct {
-		name       string
-		value      int
-		min        int
-		max        int
-		want       int
+		name  string
+		value int
+		min   int
+		max   int
+		want  int
 	}{
 		{"within range", 5, 0, 10, 5},
 		{"below min", -5, 0, 10, 0},
@@ -72,11 +72,11 @@ func TestManhattanDistance(t *testing.T) {
 // Edge case tests for Clamp
 func TestClamp_EdgeCases(t *testing.T) {
 	tests := []struct {
-		name       string
-		value      int
-		min        int
-		max        int
-		want       int
+		name  string
+		value int
+		min   int
+		max   int
+		want  int
 	}{
 		{"min equals max", 5, 10, 10, 10},
 		{"value equals min equals max", 10, 10, 10, 10},

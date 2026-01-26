@@ -6,25 +6,25 @@ import (
 
 // GeneratorConfig holds configuration for dungeon generation
 type GeneratorConfig struct {
-	Width        int // Map width in tiles
-	Height       int // Map height in tiles
-	MinRoomSize  int // Minimum room dimension
-	MaxRoomSize  int // Maximum room dimension
-	MaxRooms     int // Maximum number of rooms to generate
-	RoomPadding  int // Minimum space between rooms
-	NumLevels    int // Number of dungeon levels
+	Width       int // Map width in tiles
+	Height      int // Map height in tiles
+	MinRoomSize int // Minimum room dimension
+	MaxRoomSize int // Maximum room dimension
+	MaxRooms    int // Maximum number of rooms to generate
+	RoomPadding int // Minimum space between rooms
+	NumLevels   int // Number of dungeon levels
 }
 
 // DefaultConfig returns a reasonable default configuration
 func DefaultConfig() GeneratorConfig {
 	return GeneratorConfig{
-		Width:        25, // Matches config.TilesX()
-		Height:       20, // Matches config.TilesY()
-		MinRoomSize:  4,
-		MaxRoomSize:  8,
-		MaxRooms:     8,
-		RoomPadding:  1,
-		NumLevels:    5,
+		Width:       25, // Matches config.TilesX()
+		Height:      20, // Matches config.TilesY()
+		MinRoomSize: 4,
+		MaxRoomSize: 8,
+		MaxRooms:    8,
+		RoomPadding: 1,
+		NumLevels:   5,
 	}
 }
 

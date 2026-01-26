@@ -91,12 +91,12 @@ func TestRoom_Contains(t *testing.T) {
 	assert.True(t, room.Contains(5, 4))
 
 	// Wall points (should not be contained)
-	assert.False(t, room.Contains(2, 2))  // corner
-	assert.False(t, room.Contains(7, 5))  // corner
-	assert.False(t, room.Contains(4, 2))  // top wall
-	assert.False(t, room.Contains(4, 5))  // bottom wall
-	assert.False(t, room.Contains(2, 4))  // left wall
-	assert.False(t, room.Contains(7, 4))  // right wall
+	assert.False(t, room.Contains(2, 2)) // corner
+	assert.False(t, room.Contains(7, 5)) // corner
+	assert.False(t, room.Contains(4, 2)) // top wall
+	assert.False(t, room.Contains(4, 5)) // bottom wall
+	assert.False(t, room.Contains(2, 4)) // left wall
+	assert.False(t, room.Contains(7, 4)) // right wall
 
 	// Outside points
 	assert.False(t, room.Contains(1, 1))
@@ -108,9 +108,9 @@ func TestRoom_ContainsInclusive(t *testing.T) {
 
 	// Interior and wall points
 	assert.True(t, room.ContainsInclusive(3, 3))
-	assert.True(t, room.ContainsInclusive(2, 2))  // corner
-	assert.True(t, room.ContainsInclusive(7, 5))  // corner
-	assert.True(t, room.ContainsInclusive(4, 2))  // top wall
+	assert.True(t, room.ContainsInclusive(2, 2)) // corner
+	assert.True(t, room.ContainsInclusive(7, 5)) // corner
+	assert.True(t, room.ContainsInclusive(4, 2)) // top wall
 
 	// Outside points
 	assert.False(t, room.ContainsInclusive(1, 1))

@@ -671,12 +671,12 @@ func TestEntity_GetPlayerStats(t *testing.T) {
 
 		ps := entity.GetPlayerStats()
 
-		assert.Equal(t, 10, ps.Attack)                   // Base attack
-		assert.Equal(t, 15, ps.EffectiveAttack)          // Base + equipment bonus
-		assert.Equal(t, 5, ps.Defense)                   // Base defense
-		assert.Equal(t, 7, ps.EffectiveDefense)          // Base + equipment bonus
-		assert.Equal(t, 100, ps.MaxHealth)               // Base max health
-		assert.Equal(t, 110, ps.EffectiveMaxHealth)      // Base + equipment bonus
+		assert.Equal(t, 10, ps.Attack)              // Base attack
+		assert.Equal(t, 15, ps.EffectiveAttack)     // Base + equipment bonus
+		assert.Equal(t, 5, ps.Defense)              // Base defense
+		assert.Equal(t, 7, ps.EffectiveDefense)     // Base + equipment bonus
+		assert.Equal(t, 100, ps.MaxHealth)          // Base max health
+		assert.Equal(t, 110, ps.EffectiveMaxHealth) // Base + equipment bonus
 	})
 }
 

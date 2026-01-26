@@ -52,7 +52,7 @@ func TestGenerateItemSpawnPoints_AvoidsPlayerSpawn(t *testing.T) {
 func TestGenerateItemSpawnPoints_SpawnsItems(t *testing.T) {
 	rng := rand.New(rand.NewSource(42))
 	config := DefaultItemSpawnConfig()
-	config.ItemDensity = 1.0  // Always spawn
+	config.ItemDensity = 1.0 // Always spawn
 	config.MinItemsPerRoom = 1
 	config.MaxItemsPerRoom = 2
 
@@ -138,8 +138,8 @@ func TestEntityManager_SpawnItemsForLevel(t *testing.T) {
 
 func TestDefaultEnemyLoot(t *testing.T) {
 	tests := []struct {
-		enemyType   EnemyType
-		minChance   float64
+		enemyType EnemyType
+		minChance float64
 	}{
 		{EnemyTypeRat, 0.3},
 		{EnemyTypeGoblin, 0.5},

@@ -145,9 +145,9 @@ type ItemDefinition struct {
 	TempDefense  int // Temporary defense boost
 
 	// Level requirements
-	MinLevel    int // Minimum player level to use
-	MinDepth    int // Minimum dungeon depth to spawn
-	DropWeight  int // Weight for loot table (higher = more common)
+	MinLevel   int // Minimum player level to use
+	MinDepth   int // Minimum dungeon depth to spawn
+	DropWeight int // Weight for loot table (higher = more common)
 }
 
 // ItemDefinitions maps item types to their definitions.
@@ -506,38 +506,38 @@ var ItemDefinitions = map[ItemType]ItemDefinition{
 		DropWeight:  10,
 	},
 	ItemTypeAmulet: {
-		Name:        "Amulet of Protection",
-		Description: "Grants defensive power",
-		Category:    ItemCategoryAccessory,
-		Slot:        EquipSlotAccessory,
-		Rarity:      RarityRare,
-		Glyph:       '"',
-		R:           0,
-		G:           255,
-		B:           127,
-		Value:       200,
+		Name:         "Amulet of Protection",
+		Description:  "Grants defensive power",
+		Category:     ItemCategoryAccessory,
+		Slot:         EquipSlotAccessory,
+		Rarity:       RarityRare,
+		Glyph:        '"',
+		R:            0,
+		G:            255,
+		B:            127,
+		Value:        200,
 		DefenseBonus: 3,
-		HealthBonus: 20,
-		MinDepth:    2,
-		DropWeight:  10,
+		HealthBonus:  20,
+		MinDepth:     2,
+		DropWeight:   10,
 	},
 
 	// Misc
 	ItemTypeGold: {
-		Name:       "Gold",
+		Name:        "Gold",
 		Description: "Currency",
-		Category:   ItemCategoryMisc,
-		Slot:       EquipSlotNone,
-		Rarity:     RarityCommon,
-		Glyph:      '$',
-		R:          255,
-		G:          215,
-		B:          0,
-		Value:      1,
-		Stackable:  true,
-		MaxStack:   9999,
-		MinDepth:   0,
-		DropWeight: 150,
+		Category:    ItemCategoryMisc,
+		Slot:        EquipSlotNone,
+		Rarity:      RarityCommon,
+		Glyph:       '$',
+		R:           255,
+		G:           215,
+		B:           0,
+		Value:       1,
+		Stackable:   true,
+		MaxStack:    9999,
+		MinDepth:    0,
+		DropWeight:  150,
 	},
 	ItemTypeGem: {
 		Name:        "Gem",

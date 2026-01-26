@@ -344,13 +344,13 @@ func TestGenerator_MultipleSeeds(t *testing.T) {
 
 func TestGenerator_SmallLevel(t *testing.T) {
 	cfg := GeneratorConfig{
-		Width:        10,
-		Height:       10,
-		MinRoomSize:  3,
-		MaxRoomSize:  4,
-		MaxRooms:     3,
-		RoomPadding:  1,
-		NumLevels:    1,
+		Width:       10,
+		Height:      10,
+		MinRoomSize: 3,
+		MaxRoomSize: 4,
+		MaxRooms:    3,
+		RoomPadding: 1,
+		NumLevels:   1,
 	}
 	gen := NewGenerator(cfg, 12345)
 

@@ -21,9 +21,9 @@ type Stats struct {
 
 // Experience tracks leveling progress.
 type Experience struct {
-	Level      int
-	Current    int
-	ToNextLvl  int
+	Level     int
+	Current   int
+	ToNextLvl int
 }
 
 // NewExperience creates a new experience component starting at level 1.
@@ -63,11 +63,11 @@ func (exp *Experience) LevelUp() int {
 // This struct is used for UI display and stat queries.
 type PlayerStats struct {
 	// Core stats
-	Health       int
-	MaxHealth    int
-	Attack       int
-	Defense      int
-	Strength     int
+	Health    int
+	MaxHealth int
+	Attack    int
+	Defense   int
+	Strength  int
 
 	// Effective stats (including equipment bonuses)
 	EffectiveHealth    int
@@ -216,10 +216,10 @@ func (inv *Inventory) Count() int {
 
 // ItemEffect represents the effect of a consumable item.
 type ItemEffect struct {
-	HealAmount    int
-	DamageAmount  int
-	AttackBonus   int
-	DefenseBonus  int
+	HealAmount   int
+	DamageAmount int
+	AttackBonus  int
+	DefenseBonus int
 }
 
 // Consumable marks an entity as a consumable item with effects.
@@ -241,12 +241,12 @@ type Sprite struct {
 	Width       int    // Width in pixels
 	Height      int    // Height in pixels
 	// Animation support
-	AnimationFrames   int     // Number of frames in animation (1 = static)
-	AnimationSpeed    float64 // Frames per second
-	CurrentFrame      int     // Current animation frame
-	AnimationTimer    float64 // Timer for animation progression
-	FlipHorizontal    bool    // Flip sprite horizontally
-	FlipVertical      bool    // Flip sprite vertically
+	AnimationFrames int     // Number of frames in animation (1 = static)
+	AnimationSpeed  float64 // Frames per second
+	CurrentFrame    int     // Current animation frame
+	AnimationTimer  float64 // Timer for animation progression
+	FlipHorizontal  bool    // Flip sprite horizontally
+	FlipVertical    bool    // Flip sprite vertically
 }
 
 // Velocity represents movement speed and direction.
@@ -258,12 +258,12 @@ type Velocity struct {
 
 // Item contains data for entities that can be picked up or used.
 type Item struct {
-	Stackable  bool   // Can this item stack?
-	StackCount int    // Current stack count
-	MaxStack   int    // Maximum stack size
-	Value      int    // Gold/currency value
-	UseEffect  string // Effect when used (e.g., "heal", "damage", "buff")
-	EffectPower int   // Power of the effect
+	Stackable   bool   // Can this item stack?
+	StackCount  int    // Current stack count
+	MaxStack    int    // Maximum stack size
+	Value       int    // Gold/currency value
+	UseEffect   string // Effect when used (e.g., "heal", "damage", "buff")
+	EffectPower int    // Power of the effect
 }
 
 // EntityType identifies the kind of entity.

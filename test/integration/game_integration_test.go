@@ -71,10 +71,10 @@ func TestClampWithinGameBounds(t *testing.T) {
 	maxY := config.TilesY() - 1
 
 	tests := []struct {
-		name   string
-		x, y   int
-		wantX  int
-		wantY  int
+		name  string
+		x, y  int
+		wantX int
+		wantY int
 	}{
 		{"within bounds", 5, 5, 5, 5},
 		{"negative x", -5, 5, 0, 5},

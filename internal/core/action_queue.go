@@ -49,12 +49,12 @@ func (t CombatActionType) String() string {
 // CombatAction represents an action to be executed in combat.
 type CombatAction struct {
 	Type     CombatActionType
-	Actor    *Entity       // Who is performing the action
-	Target   *Entity       // Target of the action (for attack, etc.)
-	Item     *Entity       // Item to use (for CombatActionUseItem)
-	TargetX  int           // Target position X (for movement)
-	TargetY  int           // Target position Y (for movement)
-	Priority int           // Higher priority executes first
+	Actor    *Entity // Who is performing the action
+	Target   *Entity // Target of the action (for attack, etc.)
+	Item     *Entity // Item to use (for CombatActionUseItem)
+	TargetX  int     // Target position X (for movement)
+	TargetY  int     // Target position Y (for movement)
+	Priority int     // Higher priority executes first
 }
 
 // NewCombatAction creates a new combat action.

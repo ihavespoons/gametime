@@ -13,11 +13,11 @@ import (
 // DragState represents the current drag operation
 type DragState struct {
 	IsDragging  bool
-	SourceIndex int         // Index of item being dragged
-	SourceType  int         // 0 = inventory, 1 = equipment
+	SourceIndex int                // Index of item being dragged
+	SourceType  int                // 0 = inventory, 1 = equipment
 	SourceSlot  core.EquipmentSlot // Equipment slot if dragging from equipment
-	DragX       int         // Current drag position X
-	DragY       int         // Current drag position Y
+	DragX       int                // Current drag position X
+	DragY       int                // Current drag position Y
 	Item        *core.Entity
 }
 
@@ -58,10 +58,10 @@ type InventoryUI struct {
 	PanelHeight int
 
 	// Mouse state
-	MouseX      int
-	MouseY      int
-	HoverIndex  int // -1 if not hovering over any cell
-	HoverSlot   int // -1 if not hovering over equipment slot
+	MouseX     int
+	MouseY     int
+	HoverIndex int // -1 if not hovering over any cell
+	HoverSlot  int // -1 if not hovering over equipment slot
 
 	// Drag and drop
 	Drag DragState
@@ -70,18 +70,18 @@ type InventoryUI struct {
 	Tooltip TooltipState
 
 	// Pre-rendered images
-	cellBackground       *ebiten.Image
-	cellSelected         *ebiten.Image
-	cellEmpty            *ebiten.Image
-	cellHover            *ebiten.Image
-	cellDragTarget       *ebiten.Image
-	panelBackground      *ebiten.Image
-	detailBackground     *ebiten.Image
-	equipmentBackground  *ebiten.Image
-	equipmentSlotBg      *ebiten.Image
-	equipmentSlotHover   *ebiten.Image
-	tooltipBackground    *ebiten.Image
-	overlayBackground    *ebiten.Image
+	cellBackground      *ebiten.Image
+	cellSelected        *ebiten.Image
+	cellEmpty           *ebiten.Image
+	cellHover           *ebiten.Image
+	cellDragTarget      *ebiten.Image
+	panelBackground     *ebiten.Image
+	detailBackground    *ebiten.Image
+	equipmentBackground *ebiten.Image
+	equipmentSlotBg     *ebiten.Image
+	equipmentSlotHover  *ebiten.Image
+	tooltipBackground   *ebiten.Image
+	overlayBackground   *ebiten.Image
 }
 
 // NewInventoryUI creates a new inventory UI with default settings.

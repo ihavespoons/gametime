@@ -330,8 +330,8 @@ func TestEquipmentBonusesStackCorrectly(t *testing.T) {
 	baseDefense := player.Stats.Defense
 
 	// Get equipment with known bonuses
-	sword := em.CreateItem(core.ItemTypeSword, 0, 0) // +5 attack
-	helm := em.CreateItem(core.ItemTypeIronHelm, 0, 0) // +2 defense
+	sword := em.CreateItem(core.ItemTypeSword, 0, 0)     // +5 attack
+	helm := em.CreateItem(core.ItemTypeIronHelm, 0, 0)   // +2 defense
 	armor := em.CreateItem(core.ItemTypeChainmail, 0, 0) // +5 defense
 
 	em.AddToInventory(player.ID, sword.ID)

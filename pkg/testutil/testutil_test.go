@@ -8,11 +8,11 @@ import (
 
 func TestInRange(t *testing.T) {
 	tests := []struct {
-		name       string
-		value      int
-		min        int
-		max        int
-		want       bool
+		name  string
+		value int
+		min   int
+		max   int
+		want  bool
 	}{
 		{"within range", 5, 0, 10, true},
 		{"at min", 0, 0, 10, true},

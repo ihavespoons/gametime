@@ -20,11 +20,11 @@ func TestFindPath_Adjacent(t *testing.T) {
 	canMoveTo := func(x, y int) bool { return true }
 
 	tests := []struct {
-		name    string
-		startX  int
-		startY  int
-		goalX   int
-		goalY   int
+		name   string
+		startX int
+		startY int
+		goalX  int
+		goalY  int
 	}{
 		{"Right", 5, 5, 6, 5},
 		{"Left", 5, 5, 4, 5},

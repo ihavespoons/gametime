@@ -165,10 +165,10 @@ type LootTable struct {
 
 // LootEntry represents a single possible drop.
 type LootEntry struct {
-	ItemType   ItemType
-	Weight     int // Relative weight
-	MinCount   int
-	MaxCount   int
+	ItemType ItemType
+	Weight   int // Relative weight
+	MinCount int
+	MaxCount int
 }
 
 // DefaultEnemyLoot returns the default loot table for an enemy type.

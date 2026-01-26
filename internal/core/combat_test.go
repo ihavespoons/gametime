@@ -41,10 +41,10 @@ func TestCalculateDamage_WithExplicitStrength(t *testing.T) {
 		defenderDef    int
 		expectedDamage int
 	}{
-		{"strength bonus adds damage", 10, 20, 4, 18},   // 10 + 20/2 - 4/2 = 10 + 10 - 2 = 18
-		{"low strength less damage", 10, 2, 4, 9},       // 10 + 2/2 - 4/2 = 10 + 1 - 2 = 9
-		{"zero strength attack only", 10, 0, 4, 8},      // 10 + 0/2 - 4/2 = 10 - 2 = 8
-		{"high strength high damage", 10, 40, 0, 30},    // 10 + 40/2 - 0 = 30
+		{"strength bonus adds damage", 10, 20, 4, 18}, // 10 + 20/2 - 4/2 = 10 + 10 - 2 = 18
+		{"low strength less damage", 10, 2, 4, 9},     // 10 + 2/2 - 4/2 = 10 + 1 - 2 = 9
+		{"zero strength attack only", 10, 0, 4, 8},    // 10 + 0/2 - 4/2 = 10 - 2 = 8
+		{"high strength high damage", 10, 40, 0, 30},  // 10 + 40/2 - 0 = 30
 	}
 
 	for _, tt := range tests {
@@ -695,7 +695,7 @@ func TestCombatState_AddMessage_Truncation(t *testing.T) {
 
 		// Assert - Only last 50 messages kept
 		assert.Equal(t, 50, len(cs.Messages))
-		assert.Equal(t, "5", cs.Messages[0])  // First message should be "5"
+		assert.Equal(t, "5", cs.Messages[0])   // First message should be "5"
 		assert.Equal(t, "54", cs.Messages[49]) // Last message should be "54"
 	})
 }

@@ -58,29 +58,29 @@ func NewDeathEvent(entity *Entity, deathType DeathType, killer *Entity) *DeathEv
 
 // RespawnConfig configures respawn behavior for enemies.
 type RespawnConfig struct {
-	Enabled              bool    // Whether respawning is enabled
-	MinRespawnTurns      int     // Minimum turns before respawn
-	MaxRespawnTurns      int     // Maximum turns before respawn
-	MaxRespawnAttempts   int     // Max attempts to find valid spawn position
-	RespawnChance        float64 // Chance per eligible respawn (0-1)
-	MaxActiveEnemies     int     // Maximum number of active enemies on the level
-	MinPlayerDistance    int     // Minimum distance from player for respawn
-	RespawnNearOriginal  bool    // If true, prefer spawning near original death location
-	RespawnRadius        int     // Radius around original location for respawn
+	Enabled             bool    // Whether respawning is enabled
+	MinRespawnTurns     int     // Minimum turns before respawn
+	MaxRespawnTurns     int     // Maximum turns before respawn
+	MaxRespawnAttempts  int     // Max attempts to find valid spawn position
+	RespawnChance       float64 // Chance per eligible respawn (0-1)
+	MaxActiveEnemies    int     // Maximum number of active enemies on the level
+	MinPlayerDistance   int     // Minimum distance from player for respawn
+	RespawnNearOriginal bool    // If true, prefer spawning near original death location
+	RespawnRadius       int     // Radius around original location for respawn
 }
 
 // DefaultRespawnConfig returns a default respawn configuration.
 func DefaultRespawnConfig() RespawnConfig {
 	return RespawnConfig{
-		Enabled:              true,
-		MinRespawnTurns:      20,
-		MaxRespawnTurns:      50,
-		MaxRespawnAttempts:   10,
-		RespawnChance:        0.5, // 50% chance per respawn check
-		MaxActiveEnemies:     20,
-		MinPlayerDistance:    5,
-		RespawnNearOriginal:  true,
-		RespawnRadius:        5,
+		Enabled:             true,
+		MinRespawnTurns:     20,
+		MaxRespawnTurns:     50,
+		MaxRespawnAttempts:  10,
+		RespawnChance:       0.5, // 50% chance per respawn check
+		MaxActiveEnemies:    20,
+		MinPlayerDistance:   5,
+		RespawnNearOriginal: true,
+		RespawnRadius:       5,
 	}
 }
 
