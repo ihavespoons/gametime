@@ -849,6 +849,17 @@ func (g *Game) handleMovement(action core.Action) {
 	g.Player.Position.X = newX
 	g.Player.Position.Y = newY
 
+	// Play footstep sound
+	g.Audio.PlaySound(SoundFootstep)
+
+	// Play door sound if stepping on a door tile
+	if g.Dungeon != nil {
+		level := g.Dungeon.GetCurrentLevel()
+		if level != nil && level.GetTile(newX, newY) == dungeon.TileDoor {
+			g.Audio.PlaySound(SoundDoorOpen)
+		}
+	}
+
 	// Check for stairs interaction
 	g.checkStairs()
 
